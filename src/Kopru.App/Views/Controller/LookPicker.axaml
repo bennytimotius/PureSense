@@ -1,0 +1,177 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Kopru.App.ViewModels"
+             xmlns:c="using:Kopru.App.Controls"
+             x:Class="Kopru.App.Views.LookPicker" x:DataType="vm:ControllerLookViewModel">
+  <!-- The controller colour picker over a page (the Controller page and the Light page): one per page, shown while its
+       picker is open. Done, Esc or a click on the backdrop closes it. -->
+  <UserControl.Styles>
+    <!-- The look picker: a dimmed backdrop over the page and one opaque, rounded dialog card in the middle of it -->
+    <Style Selector="Border.lookBackdrop">
+      <Setter Property="Background" Value="#99000000" />
+    </Style>
+    <Style Selector="Border.lookDialog">
+      <Setter Property="Background" Value="{StaticResource ToastBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusCard}" />
+      <Setter Property="Padding" Value="20,18,20,16" />
+      <!-- Room for about seven tiles a row; as tall as the page allows up to MaxHeight, so the card keeps its size -->
+      <Setter Property="MaxWidth" Value="780" />
+      <Setter Property="MaxHeight" Value="600" />
+      <Setter Property="Margin" Value="24" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+    </Style>
+    <!-- A tile: the picture in a rounded frame with the name under it; the chosen one has an accent frame -->
+    <Style Selector="Button.lookTile">
+      <Setter Property="Width" Value="96" />
+      <Setter Property="Height" Value="NaN" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusControl}" />
+      <Setter Property="VerticalContentAlignment" Value="Top" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <!-- Keyboard focus shows on the picture's frame, not as a box round the whole tile -->
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
+    </Style>
+    <Style Selector="Button.lookTile:pointerover">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.lookTile:pressed">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Border.lookFrame">
+      <Setter Property="Height" Value="64" />
+      <Setter Property="Background" Value="{StaticResource StageBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource PanelEdgeBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusControl}" />
+      <Setter Property="Padding" Value="6" />
+    </Style>
+    <Style Selector="Button.lookTile:pointerover Border.lookFrame">
+      <Setter Property="Background" Value="{StaticResource QuietFillHoverBrush}" />
+    </Style>
+    <Style Selector="Button.lookTile:focus-visible Border.lookFrame">
+      <Setter Property="BorderBrush" Value="{StaticResource AccentHoverBrush}" />
+    </Style>
+    <Style Selector="Border.lookFrame.selected">
+      <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="Padding" Value="5" />
+    </Style>
+    <!-- The chosen tile's name is semibold -->
+    <Style Selector="TextBlock.lookName">
+      <Setter Property="FontSize" Value="{StaticResource FontCaption}" />
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+    <Style Selector="TextBlock.lookName.selected">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <!-- Remove on the own image's tile: a small quiet round X in the picture frame's top right corner -->
+    <Style Selector="Button.lookRemove">
+      <Setter Property="Width" Value="20" />
+      <Setter Property="Height" Value="20" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Background" Value="{StaticResource ToastBrush}" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+      <Setter Property="Margin" Value="0,5,5,0" />
+    </Style>
+    <Style Selector="Button.lookRemove:pointerover">
+      <Setter Property="Background" Value="{StaticResource ToastHoverBrush}" />
+    </Style>
+    <Style Selector="Button.lookRemove > Path">
+      <Setter Property="Stroke" Value="{StaticResource MutedBrush}" />
+      <Setter Property="StrokeThickness" Value="1.6" />
+      <Setter Property="StrokeLineCap" Value="Round" />
+      <Setter Property="Width" Value="9" />
+      <Setter Property="Height" Value="9" />
+      <Setter Property="Stretch" Value="Uniform" />
+    </Style>
+    <Style Selector="Button.lookRemove:pointerover > Path">
+      <Setter Property="Stroke" Value="{StaticResource TextBrush}" />
+    </Style>
+  </UserControl.Styles>
+  <UserControl.Resources>
+    <!-- One tile: the picture (rounded) in its frame with the name under it; the own image's tile shows a plus until it has a
+         picture, then carries the remove X in the frame's corner -->
+    <DataTemplate x:Key="LookTile" x:DataType="vm:PadLookTile">
+      <Panel Width="96">
+        <Button Classes="lookTile" Theme="{StaticResource QuietButton}" Command="{Binding ChooseCommand}"
+                AutomationProperties.Name="{Binding AccessibleName}" ToolTip.Tip="{Binding Name}">
+          <StackPanel Spacing="5">
+            <Border Classes="lookFrame" Classes.selected="{Binding IsSelected}">
+              <Panel>
+                <Border CornerRadius="{StaticResource RadiusSmall}" ClipToBounds="True" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        IsVisible="{Binding !ShowsAdd}">
+                  <Image Source="{Binding Thumbnail}" Stretch="Uniform" />
+                </Border>
+                <Path Data="{x:Static c:IconPaths.Plus}" IsVisible="{Binding ShowsAdd}" Stroke="{StaticResource MutedBrush}" StrokeThickness="1.8"
+                      StrokeLineCap="Round" Width="20" Height="20" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Panel>
+            </Border>
+            <TextBlock Classes="lookName" Classes.selected="{Binding IsSelected}" Text="{Binding Name}" TextAlignment="Center"
+                       TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+        </Button>
+        <Button Classes="lookRemove" Theme="{StaticResource QuietButton}" IsVisible="{Binding CanRemove}" Command="{Binding RemoveCommand}"
+                ToolTip.Tip="{Binding RemoveTip}" AutomationProperties.Name="{Binding RemoveText}" AutomationProperties.HelpText="{Binding RemoveTip}">
+          <Path Data="{x:Static c:IconPaths.Cross}" />
+        </Button>
+      </Panel>
+    </DataTemplate>
+  </UserControl.Resources>
+  <!-- The look picker over the page: Done, Esc or a click on the backdrop closes it; the tiles scroll inside it when the
+       window is short -->
+  <Panel Name="LookLayer" IsVisible="{Binding IsOpen}">
+    <Border Name="LookBackdrop" Classes="lookBackdrop" />
+    <Border Name="LookDialog" Classes="lookDialog" KeyboardNavigation.TabNavigation="Cycle" XYFocus.NavigationModes="Keyboard">
+      <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
+        <StackPanel Spacing="2">
+          <TextBlock Classes="h2" Text="{Binding Label}" />
+          <TextBlock Classes="caption" Text="{Binding Hint}" TextWrapping="Wrap" />
+        </StackPanel>
+        <ScrollViewer Grid.Row="1" Name="LookScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+          <StackPanel Spacing="14" Margin="0,0,6,0">
+            <ItemsControl ItemsSource="{Binding Groups}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Spacing="14" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:PadLookGroup">
+                  <StackPanel Spacing="8">
+                    <TextBlock Classes="section" Text="{Binding Title}" />
+                    <ItemsControl ItemsSource="{Binding Tiles}" ItemTemplate="{StaticResource LookTile}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="10" /></ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Classes="caption" Text="{Binding EdgeNote}" TextWrapping="Wrap" IsVisible="{Binding IsEdge}" />
+          </StackPanel>
+        </ScrollViewer>
+        <!-- Footer, always in view: the own image's tile with its note (and a failed picture's message) left, Done right -->
+        <Border Grid.Row="2" Name="LookFooter" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="0,12,0,0">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+            <ContentControl Name="LookOwnTile" Content="{Binding OwnTile}" ContentTemplate="{StaticResource LookTile}" VerticalAlignment="Top" />
+            <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+              <TextBlock Classes="caption" Text="{Binding OwnHint}" TextWrapping="Wrap" />
+              <TextBlock Name="LookError" Classes="caption" Foreground="{StaticResource DangerBrush}" Text="{Binding Error}" IsVisible="{Binding HasError}"
+                         TextWrapping="Wrap" />
+            </StackPanel>
+            <Button Grid.Column="2" Name="LookDoneButton" Theme="{StaticResource PrimaryButton}" Content="{Binding DoneText}" Command="{Binding CloseCommand}"
+                    MinWidth="96" VerticalAlignment="Bottom" />
+          </Grid>
+        </Border>
+      </Grid>
+    </Border>
+  </Panel>
+</UserControl>

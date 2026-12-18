@@ -1,0 +1,8 @@
+{
+  "version": "0.2.6",
+  "published": "2026-12-02",
+  "setup": { "url": "https://github.com/Midzer00/ds5-untethered/releases/download/v0.2.6/DS5-Untethered-0.2.6-Update.exe", "sha256": "DF351D305000B9CFABAC4FC3A31F950677A11C44F2C074FFA36D60400AEA9C5F", "size": 44077139 },
+  "zip": { "url": "https://github.com/Midzer00/ds5-untethered/releases/download/v0.2.6/DS5-Untethered-0.2.6-win-x64-Portable.zip", "sha256": "12D9F607E4C2053484B29E136F4A23B6914061ED7B27E54C8569491EB6D48F52", "size": 55448155 },
+  "page": "https://github.com/Midzer00/ds5-untethered/releases/tag/v0.2.6",
+  "notes": { "tr": "Uygulama artık bir gönüllünün çevirisiyle Basitleştirilmiş Çince de kullanılabiliyor.", "en": "The app is now available in Simplified Chinese, translated by a volunteer." }
+}

@@ -1,0 +1,13 @@
+# Build & IDE outputs
+bin/
+obj/
+dist/
+.vs/
+.vscode/
+*.user
+*.suo
+
+# Local backups & logs
+*.orig
+*.bak
+*.log

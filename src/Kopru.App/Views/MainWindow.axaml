@@ -1,0 +1,205 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Kopru.App.ViewModels"
+        xmlns:c="using:Kopru.App.Controls"
+        xmlns:views="using:Kopru.App.Views"
+        x:Class="Kopru.App.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="{Binding AppName}"
+        Icon="/Assets/icon.ico"
+        Width="1100" Height="700" MinWidth="960" MinHeight="640"
+        Background="Transparent"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaChromeHints="SystemChrome"
+        WindowStartupLocation="CenterScreen">
+  <Window.Styles>
+    <!-- Sidebar controller list row (several controllers); the selected one gets the accent edge and tint like a chip -->
+    <Style Selector="Button.controllerRow">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+      <Setter Property="Padding" Value="6,5" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.controllerRow:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource QuietFillBrush}" />
+    </Style>
+    <Style Selector="Button.controllerRow:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource QuietFillPressedBrush}" />
+    </Style>
+    <Style Selector="Button.controllerRow.selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource AccentTintBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+    </Style>
+    <Style Selector="Button.controllerRow.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource AccentTintHoverBrush}" />
+    </Style>
+    <Style Selector="Button.controllerRow:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="{StaticResource AccentHoverBrush}" />
+    </Style>
+    <Style Selector="Border.slotBadge">
+      <Setter Property="Width" Value="20" />
+      <Setter Property="Height" Value="20" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Background" Value="{StaticResource QuietFillBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource ControlEdgeBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <!-- Virtual controller state under its name in the controller card: muted when off, accent when on, red on a problem -->
+    <Style Selector="TextBlock.virtualState.on">
+      <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+    </Style>
+    <Style Selector="TextBlock.virtualState.problem">
+      <Setter Property="Foreground" Value="{StaticResource DangerBrush}" />
+    </Style>
+  </Window.Styles>
+  <!-- No system title bar band: the sidebar and the content run up to the top edge, Windows draws only its caption buttons
+       (top right) over the content. The chrome hint is SystemChrome alone: Avalonia's default (PreferSystemChrome) hides
+       the native buttons and shows its own managed set (with a full-screen button) instead, and the system acrylic's
+       frame (SystemBackdrop) brings the native ones back, so both sets would show. The top band is a drag handle (see
+       MainWindow.axaml.cs). Maximized, the root is kept inside the screen by the window's off-screen margin. -->
+  <Panel x:Name="Root">
+    <!-- Backdrop: a flat translucent tint over the system acrylic (see SystemBackdrop), or opaque graphite without it -->
+    <Border Classes="backdrop" />
+
+    <!-- The whole content grows with the window by one factor (UiScale). Popups open in the window's own overlay layer (outside
+         this) and scale their content themselves (PopupScale). The drag band below stays at the caption buttons' size. -->
+    <LayoutTransformControl x:Name="ScaleHost">
+    <Grid ColumnDefinitions="272,1,*">
+      <!-- Sidebar: the logo at the top, the connected controller at the bottom, the pages spread over the height between -->
+      <DockPanel Grid.Column="0" Background="{StaticResource SidebarBrush}">
+        <Image DockPanel.Dock="Top" Source="/Assets/logo.png" Height="96" Margin="24,16,24,8" HorizontalAlignment="Center"
+               RenderOptions.BitmapInterpolationMode="HighQuality" ToolTip.Tip="{Binding AppName}" AutomationProperties.Name="{Binding AppName}" />
+
+        <!-- Connected controller: drawing, name and link, battery and bridge state -->
+        <Border DockPanel.Dock="Bottom" Classes="panel" Margin="14,10,14,14" Padding="14,12">
+          <StackPanel Spacing="10">
+            <!-- Several controllers: a compact list (slot, name, battery); a click selects the one the pages show -->
+            <ItemsControl ItemsSource="{Binding Picker.Items}" IsVisible="{Binding Picker.IsMulti}" AutomationProperties.Name="{Binding Picker.Label}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Spacing="4" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ControllerChipViewModel">
+                  <Button Classes="controllerRow" Classes.selected="{Binding IsSelected}" Command="{Binding SelectCommand}"
+                          ToolTip.Tip="{Binding SlotText}" AutomationProperties.Name="{Binding SlotText}">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+                      <Border Classes="slotBadge"><TextBlock Text="{Binding SlotNumber}" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                      <TextBlock Grid.Column="1" Text="{Binding Name}" Classes="caption" Foreground="{StaticResource TextBrush}" TextWrapping="NoWrap"
+                                 TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                      <c:BatteryGlyph Grid.Column="2" Level="{Binding BatteryPercent}" IsCharging="{Binding IsCharging}" IsKnown="{Binding HasBattery}"
+                                      Width="18" Height="9" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="3" Text="{Binding BatteryShort}" Classes="caption" TextWrapping="NoWrap" VerticalAlignment="Center" />
+                    </Grid>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <!-- One controller: the drawing beside its name (with the pencil to rename it) and the battery -->
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" IsVisible="{Binding !Picker.IsMulti}">
+              <c:ControllerArt IsEdge="{Binding IsEdge}" Look="{Binding Settings.ActiveLook}" LightColor="{Binding Settings.Live.Color}" LightIntensity="{Binding Settings.Live.Intensity}"
+                               PlayerLedMask="{Binding Settings.Live.PlayerLedMask}" PlayerLedLevel="{Binding Settings.Live.PlayerLedLevel}" Width="62" Height="42" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                <!-- The controller's name (the user's or the model's) with a pencil to rename it -->
+                <views:ControllerNameEditor DataContext="{Binding Picker.NameEditor}" MinHeight="24" />
+                <StackPanel Name="SidebarBattery" Orientation="Horizontal" Spacing="8" Height="16" Background="Transparent" ToolTip.Tip="{Binding BatteryRowTip}">
+                  <c:BatteryGlyph Level="{Binding BatteryPercent}" IsCharging="{Binding IsCharging}" IsKnown="{Binding HasBattery}"
+                                  Width="22" Height="11" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding BatteryRowText}" Classes="caption" Foreground="{StaticResource TextBrush}" TextWrapping="NoWrap" VerticalAlignment="Center" />
+                </StackPanel>
+              </StackPanel>
+            </Grid>
+            <!-- The link: its icons and its name across the card (the selected controller's, also with several) -->
+            <c:LinkLine x:Name="SidebarLink" Height="16" Bluetooth="{Binding Overview.BluetoothUse}" Usb="{Binding Overview.UsbUse}" Text="{Binding DeviceConnection}" />
+            <Border Classes="divider" />
+            <!-- The virtual controller on one line: its name on the left, its state beside it on the right (a line of its own, so no
+                 language or state ever needs an ellipsis); the details in the tooltip -->
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" Background="Transparent" ToolTip.Tip="{Binding Overview.VirtualStatusTip}">
+              <TextBlock x:Name="VirtualLabel" Text="{Binding Overview.VirtualLabel}" Classes="caption" Foreground="{StaticResource TextBrush}"
+                         TextWrapping="Wrap" VerticalAlignment="Center" />
+              <TextBlock x:Name="VirtualState" Grid.Column="1" Text="{Binding Overview.VirtualStateText}" Classes="caption virtualState"
+                         Classes.on="{Binding Overview.IsVirtualStateOn}" Classes.problem="{Binding Overview.IsVirtualStateProblem}" TextWrapping="NoWrap"
+                         VerticalAlignment="Center" />
+            </Grid>
+            <!-- The controller type games see (what it lacks in the tooltip); a type held back for the running game, with "apply now" -->
+            <StackPanel Spacing="6" Margin="0,-2,0,0">
+              <TextBlock x:Name="PadStatus" Text="{Binding Overview.GameSeesText}" Classes="caption" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap"
+                         Background="Transparent" ToolTip.Tip="{Binding Overview.PadTypeTip}" />
+              <StackPanel Spacing="6" IsVisible="{Binding Overview.HasPendingPadType}">
+                <TextBlock Text="{Binding Overview.PendingPadLine}" Classes="caption" TextWrapping="Wrap" Background="Transparent"
+                           ToolTip.Tip="{Binding Overview.PendingPadTip}" />
+                <Button Theme="{StaticResource QuietButton}" Height="{StaticResource ControlHeightSmall}" MinHeight="0" Padding="12,0" FontSize="12.5" HorizontalAlignment="Left"
+                        Content="{Binding Overview.ApplyPadTypeNowText}" Command="{Binding Overview.ApplyPadTypeNowCommand}" ToolTip.Tip="{Binding Overview.PendingPadTip}" />
+              </StackPanel>
+            </StackPanel>
+            <!-- Active profile, compact -->
+            <TextBlock x:Name="ActiveProfileLine" Text="{Binding Settings.ActiveProfileLine}" ToolTip.Tip="{Binding Settings.ActiveProfileLine}" Classes="caption"
+                       TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,-4,0,0" />
+          </StackPanel>
+        </Border>
+
+        <!-- Support (GitHub Sponsors) and a star for the project: one row the card's width, right above it; always there (the
+             sidebar has one width). The pink pill opens the sponsors page, the outline "Star" pill (icon and label) the project's GitHub page;
+             a click opens the page in the browser, nothing else. -->
+        <Grid DockPanel.Dock="Bottom" x:Name="SupportRow" Margin="14,8,14,0" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <Button x:Name="SupportPill" Theme="{StaticResource SupportPill}"
+                  Command="{Binding Support.OpenCommand}" ToolTip.Tip="{Binding Support.Tip}"
+                  AutomationProperties.Name="{Binding Support.Label}" AutomationProperties.HelpText="{Binding Support.Tip}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <c:IconSlot Data="{x:Static c:IconPaths.Heart}" Stroke="{StaticResource SupportTextBrush}" Size="18" Weight="1.8" VerticalAlignment="Center" />
+              <TextBlock x:Name="SupportPillText" Text="{Binding Support.Label}" VerticalAlignment="Center" TextWrapping="NoWrap" />
+            </StackPanel>
+          </Button>
+          <Button Grid.Column="1" x:Name="StarButton" Theme="{StaticResource StarPill}"
+                  Command="{Binding Support.OpenRepoCommand}" ToolTip.Tip="{Binding Support.StarTip}"
+                  AutomationProperties.Name="{Binding Support.StarTip}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <c:IconSlot Data="{x:Static c:IconPaths.Star}" Stroke="{StaticResource TextBrush}" Size="16" Weight="1.8" VerticalAlignment="Center" />
+              <TextBlock x:Name="StarButtonText" Text="{Binding Support.StarLabel}" VerticalAlignment="Center" TextWrapping="NoWrap" />
+            </StackPanel>
+          </Button>
+        </Grid>
+
+        <!-- One row per page; the rows share the height between the logo and the controller (40 px rows centred in cells of up to
+             about 69 px: the cap is 69 px times the number of pages, so it changes with them) -->
+        <!-- The first row takes the height up to its cap; whatever is left stays empty above the controller card -->
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="1000*" MaxHeight="344" />
+            <RowDefinition Height="*" />
+          </Grid.RowDefinitions>
+          <ListBox Classes="plain" ItemsSource="{Binding NavItems}" SelectedItem="{Binding SelectedNav}" ItemContainerTheme="{StaticResource NavItem}"
+                   Margin="14,0" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+            <ListBox.ItemsPanel>
+              <ItemsPanelTemplate><UniformGrid Columns="1" /></ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:NavItem">
+                <!-- The icon in the shared 24-grid IconSlot (not a stretched Path: Stretch=Uniform blows each glyph up to its own
+                     bounds and pins wide ones to the box's top, lifting them off the label's centre line) -->
+                <StackPanel Orientation="Horizontal" Spacing="13">
+                  <c:IconSlot Data="{Binding Icon}" Stroke="{Binding $parent[ListBoxItem].Foreground}" Size="20" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding Title}" FontSize="14.5" Foreground="{Binding $parent[ListBoxItem].Foreground}"
+                             VerticalAlignment="Center" TextWrapping="NoWrap" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Grid>
+      </DockPanel>
+      <Border Grid.Column="1" Background="{StaticResource HairlineBrush}" />
+
+      <!-- Content: each page fills the area and scrolls itself when it needs to; the sidebar pages' views are kept when left.
+           Its top inset keeps the page headers (and scrolled content) clear of the caption buttons; the backdrop shows through above. -->
+      <views:PageHost Grid.Column="2" x:Name="Pages" CachedPages="{Binding Pages}" Page="{Binding CurrentPage}" Margin="0,32,0,0" />
+    </Grid>
+    </LayoutTransformControl>
+
+    <!-- Drag handle over the top band (no controls there): drag moves and snaps the window, a double click maximizes or restores -->
+    <Border x:Name="DragBand" Height="32" VerticalAlignment="Top" Background="Transparent" />
+  </Panel>
+</Window>

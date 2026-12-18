@@ -1,0 +1,63 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Kopru.App.ViewModels"
+             x:Class="Kopru.App.Views.LookCard" x:DataType="vm:ControllerLookViewModel">
+  <!-- The controller colour tile (it opens the look picker): beside the Controller page's header and in the Light page's
+       preview -->
+  <UserControl.Styles>
+    <!-- The colour tile's DualSense: four colours of the pack in flat vertical bands (tools/art/controller/make_look_icon.py),
+         drawn from a picture three times its size (scaled down smoothly, see the code-behind) -->
+    <Style Selector="Image.lookIcon">
+      <Setter Property="Width" Value="60" />
+      <Setter Property="Height" Value="40" />
+      <Setter Property="Stretch" Value="Uniform" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0,0,0,6" />
+    </Style>
+    <Style Selector="TextBlock.lookCardTitle">
+      <Setter Property="FontSize" Value="{StaticResource FontBody}" />
+      <Setter Property="LineHeight" Value="16" />
+      <Setter Property="Margin" Value="0,0,0,2" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+      <Setter Property="TextAlignment" Value="Center" />
+      <Setter Property="TextWrapping" Value="NoWrap" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <!-- The name stays on one line under the title, at most 115 wide (trimmed, whole in its tooltip): the tile never grows -->
+    <Style Selector="TextBlock.lookCardName">
+      <Setter Property="FontSize" Value="{StaticResource FontCaption}" />
+      <Setter Property="LineHeight" Value="15" />
+      <Setter Property="MaxWidth" Value="115" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+      <Setter Property="TextAlignment" Value="Center" />
+      <Setter Property="TextWrapping" Value="NoWrap" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+  </UserControl.Styles>
+  <UserControl.Resources>
+    <!-- The colour tile right of the header: a raised box with QuietButton's fill, hover, pressed and focus, as tall as the
+         header and the tabs together, a small DualSense over its title and the current look's name. A theme of its own: a
+         tile, not a text button (those keep the button heights). -->
+    <ControlTheme x:Key="LookCardButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
+      <Setter Property="Width" Value="132" />
+      <Setter Property="Height" Value="NaN" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Padding" Value="8,6" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusCard}" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </ControlTheme>
+  </UserControl.Resources>
+  <!-- The controller's colour: a small DualSense in flat bands of four of the pack's colours, "Controller Colour" and the current
+       look's name (trimmed, whole in its tooltip) under it -->
+  <Button Name="LookTileButton" Theme="{StaticResource LookCardButton}"
+          Command="{Binding OpenCommand}" IsVisible="{Binding IsAvailable}" ToolTip.Tip="{Binding ChangeTip}"
+          AutomationProperties.Name="{Binding AccessibleName}" AutomationProperties.HelpText="{Binding ChangeTip}">
+    <StackPanel>
+      <Image Name="LookIcon" Classes="lookIcon" Source="/Assets/look-icon.png" />
+      <TextBlock Name="LookTileTitle" Classes="lookCardTitle" Text="{Binding Label}" ToolTip.Tip="{Binding Label}" />
+      <TextBlock Name="LookName" Classes="lookCardName" Text="{Binding CurrentName}" ToolTip.Tip="{Binding CurrentName}" />
+    </StackPanel>
+  </Button>
+</UserControl>

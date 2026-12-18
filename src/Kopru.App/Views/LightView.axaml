@@ -1,0 +1,199 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Kopru.App.ViewModels" xmlns:c="using:Kopru.App.Controls" xmlns:v="using:Kopru.App.Views" x:Class="Kopru.App.Views.LightView" x:DataType="vm:LightViewModel">
+  <UserControl.Styles>
+    <!-- A click on the drawing opens the controller colour picker (while a controller is connected) -->
+    <Style Selector="c|ControllerArt.pickable">
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+  </UserControl.Styles>
+  <UserControl.Resources>
+    <!-- The custom colour: the colour disc (about 180 px across) and the hex code under it, in a pop-up anchored to the
+         Custom swatch (opened from LightView.axaml.cs). It opens above the swatches and the colour's title (lifted by that
+         row's height), its right edge on the swatch's, so it
+         covers only the mode and the game light card: the swatches, the hex code, Brightness and the preview stay in view. -->
+    <Flyout x:Key="CustomColourFlyout" Placement="TopEdgeAlignedRight" VerticalOffset="-34">
+      <StackPanel x:DataType="vm:LightViewModel" Spacing="12" Width="196">
+        <c:ColourWheel Width="196" Height="196" Cursor="Hand" Hue="{Binding CustomHue}" Saturation="{Binding CustomSaturation}"
+                       AutomationProperties.Name="{Binding WheelLabel}" />
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource GapSmall}">
+          <TextBlock Classes="label" Text="{Binding HexLabel}" VerticalAlignment="Center" />
+          <TextBox Grid.Column="1" Width="96" MaxLength="7" Text="{Binding CustomHex}" HorizontalContentAlignment="Center"
+                   AutomationProperties.Name="{Binding HexLabel}">
+            <TextBox.KeyBindings>
+              <KeyBinding Gesture="Enter" Command="{Binding CommitHexCommand}" />
+            </TextBox.KeyBindings>
+          </TextBox>
+        </Grid>
+      </StackPanel>
+    </Flyout>
+  </UserControl.Resources>
+  <!-- Header in the page column; below it the live preview beside the settings column. Both share one height: the column
+       sets it (the stage follows), and when the window is too short the "Your Light" card scrolls while the preview and
+       the game light switch stay in view -->
+  <Panel>
+  <Grid RowDefinitions="Auto,16,*" Classes="page">
+    <StackPanel Spacing="4">
+      <TextBlock Classes="h1" Text="{Binding Title}" />
+      <TextBlock Classes="body" Text="{Binding Intro}" />
+      <v:ControllerSelector DataContext="{Binding Picker}" Margin="0,6,0,0" />
+    </StackPanel>
+
+    <!-- The settings column is a little wider than the preview, so its explanations keep to one line and the card fits -->
+    <Grid Grid.Row="2" ColumnDefinitions="4*,16,5*" VerticalAlignment="Top">
+      <!-- Live preview of the user's own light: the light strips follow the effect, brightness and player LEDs. The controller
+           colour tile sits in the top right corner on the card's padding; the drawing keeps the tile's height (and a gap) free
+           above and below it, so it stays centred and never runs under the tile on a wide window. The tile and a click on the
+           drawing open the controller colour picker (LookPicker, the Controller page's tile and picker). -->
+      <Border Classes="stage" Padding="24,20" MinHeight="300">
+        <Panel>
+          <c:ControllerArt Name="LightArt" Classes.pickable="{Binding Look.IsAvailable}" IsEdge="{Binding IsEdge}" Look="{Binding Settings.ActiveLook}"
+                           LightColor="{Binding PreviewColor}" LightIntensity="{Binding Settings.LightIntensity}"
+                           PlayerLedMask="{Binding PreviewPlayerMask}" MaxHeight="420" VerticalAlignment="Center" Margin="0,105" />
+          <v:LookCard Name="LightLookCard" DataContext="{Binding Look}" HorizontalAlignment="Right" VerticalAlignment="Top" />
+        </Panel>
+      </Border>
+
+      <Grid Grid.Column="2" RowDefinitions="Auto,16,Auto,8,*">
+        <!-- Use The Game's Light: the one switch for a game's colour; the reason shows when it can do nothing now -->
+        <Border Classes="panel" Padding="20,14" Name="GameLightCard">
+          <Grid ColumnDefinitions="*,Auto" ToolTip.Tip="{Binding GameLightHint}">
+            <StackPanel Spacing="2" Margin="0,0,12,0">
+              <TextBlock Classes="h2" Text="{Binding GameLightLabel}" TextWrapping="Wrap" />
+              <TextBlock Classes="body" Text="{Binding GameLightHint}" TextWrapping="Wrap" />
+              <TextBlock Classes="caption" Text="{Binding GameLightOffReason}" IsVisible="{Binding HasGameLightOffReason}" TextWrapping="Wrap" Margin="0,2,0,0" />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" Name="GameLightSwitch" IsChecked="{Binding Settings.LightFromGame}" OnContent="{x:Null}" OffContent="{x:Null}"
+                          VerticalAlignment="Center" AutomationProperties.Name="{Binding GameLightLabel}" AutomationProperties.HelpText="{Binding GameLightHint}" />
+          </Grid>
+        </Border>
+
+        <TextBlock Grid.Row="2" Classes="section" Text="{Binding OwnLightLabel}" />
+
+        <Border Grid.Row="4" Classes="panel" Padding="0" Name="OwnLightCard">
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <!-- Each section: title (and hint) on top, its control below; sections split by a divider -->
+            <StackPanel Margin="20,4">
+              <!-- Mode: a picker on the title's line (four chips wrapped to two lines in English and pushed the card into
+                   scrolling), what the mode does under it -->
+              <StackPanel Spacing="8" Margin="0,12">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Gap}">
+                  <TextBlock Classes="h2" Text="{Binding ModeLabel}" VerticalAlignment="Center" />
+                  <ComboBox Grid.Column="1" Name="LightModePicker" Width="{StaticResource ControlWidthPicker}" ItemsSource="{Binding Modes}" SelectedItem="{Binding SelectedMode}"
+                            AutomationProperties.Name="{Binding ModeLabel}" VerticalAlignment="Center" />
+                </Grid>
+                <TextBlock Classes="body" Text="{Binding ModeHint}" />
+              </StackPanel>
+
+              <!-- Colour (static, breathing): the six presets and Custom. With Custom chosen its hex code stands where a preset's
+                   name does; a click on Custom (again, too) opens the colour disc with the hex box under it, anchored to the
+                   swatch (CustomColourFlyout), so the card is as tall as with a preset. -->
+              <StackPanel IsVisible="{Binding ShowsColour}">
+                <Border Classes="divider" />
+                <StackPanel Spacing="8" Margin="0,12">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Classes="h2" Text="{Binding ColourLabel}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Name="ColourName" Classes="value" Text="{Binding SelectedName}" VerticalAlignment="Center" />
+                  </Grid>
+                  <ListBox Name="ColourSwatches" Classes="plain" AutoScrollToSelectedItem="False" ItemsSource="{Binding Swatches}" SelectedItem="{Binding SelectedPreset}"
+                           ItemContainerTheme="{StaticResource SwatchItem}" HorizontalAlignment="Left">
+                    <ListBox.ItemsPanel>
+                      <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:ColourPreset">
+                        <Panel ToolTip.Tip="{Binding Name}" Background="Transparent">
+                          <Ellipse Fill="{Binding Brush}" IsVisible="{Binding HasColour}" />
+                          <!-- Custom before its first use: a plain ring with a plus -->
+                          <Ellipse Stroke="{StaticResource MutedBrush}" StrokeThickness="1.5" IsVisible="{Binding IsEmpty}" />
+                          <c:IconSlot Data="{x:Static c:IconPaths.Plus}" Size="16" Stroke="{StaticResource TextSecondaryBrush}" IsVisible="{Binding IsEmpty}" />
+                        </Panel>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                </StackPanel>
+              </StackPanel>
+              <!-- Breathing: one section, three sliders -->
+              <StackPanel IsVisible="{Binding ShowsBreathing}">
+                <Border Classes="divider" />
+                <StackPanel Spacing="14" Margin="0,12">
+                  <StackPanel Spacing="4">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Classes="h2" Text="{Binding BreathingPeriodLabel}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Classes="value" Text="{Binding BreathingPeriodText}" />
+                    </Grid>
+                    <Slider Minimum="1" Maximum="10" TickFrequency="0.5" IsSnapToTickEnabled="True" Value="{Binding Settings.BreathingPeriod}" />
+                  </StackPanel>
+                  <StackPanel Spacing="4">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Classes="h2" Text="{Binding BreathingMinLabel}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Classes="value" Text="{Binding BreathingMinText}" />
+                    </Grid>
+                    <Slider Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding Settings.BreathingMin}" />
+                  </StackPanel>
+                  <StackPanel Spacing="4">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Classes="h2" Text="{Binding BreathingMaxLabel}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Classes="value" Text="{Binding BreathingMaxText}" />
+                    </Grid>
+                    <Slider Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding Settings.BreathingMax}" />
+                  </StackPanel>
+                </StackPanel>
+              </StackPanel>
+
+              <!-- Rainbow -->
+              <StackPanel IsVisible="{Binding ShowsRainbow}">
+                <Border Classes="divider" />
+                <StackPanel Spacing="4" Margin="0,12">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Classes="h2" Text="{Binding RainbowSpeedLabel}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Classes="value" Text="{Binding RainbowSpeedText}" />
+                  </Grid>
+                  <Slider Minimum="1" Maximum="10" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding Settings.RainbowSpeed}" />
+                </StackPanel>
+              </StackPanel>
+
+              <!-- Brightness -->
+              <StackPanel Name="BrightnessSection">
+                <Border Classes="divider" />
+                <StackPanel Spacing="4" Margin="0,12">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Classes="h2" Text="{Binding BrightnessLabel}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Classes="value" Text="{Binding Settings.BrightnessText}" />
+                  </Grid>
+                  <Slider Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding Settings.Brightness}" />
+                </StackPanel>
+              </StackPanel>
+
+              <!-- Player LEDs, with their brightness as a sub-setting: its label and a segmented choice on one line -->
+              <Border Classes="divider" />
+              <StackPanel Spacing="8" Margin="0,12">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="h2" Text="{Binding PlayerLedsLabel}" />
+                  <TextBlock Classes="body" Text="{Binding PatternHint}" />
+                </StackPanel>
+                <ListBox Name="PlayerLedPatternChoice" Theme="{StaticResource Segmented}" AutoScrollToSelectedItem="False" ItemsSource="{Binding Patterns}"
+                         SelectedIndex="{Binding PatternIndex}" AutomationProperties.Name="{Binding PlayerLedsLabel}">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:LabelledChoice"><TextBlock Text="{Binding Name}" Foreground="{Binding $parent[ListBoxItem].Foreground}" TextWrapping="NoWrap" /></DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Gap}" Margin="0,2,0,0">
+                  <TextBlock Classes="label" Text="{Binding LedBrightnessLabel}" VerticalAlignment="Center" />
+                  <ListBox Grid.Column="1" Name="LedBrightnessChoice" Theme="{StaticResource Segmented}" MinWidth="{StaticResource ControlWidthCompact}" AutoScrollToSelectedItem="False"
+                           ItemsSource="{Binding LedLevels}" SelectedIndex="{Binding LedLevelIndex}" AutomationProperties.Name="{Binding LedBrightnessLabel}">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:LabelledChoice"><TextBlock Text="{Binding Name}" Foreground="{Binding $parent[ListBoxItem].Foreground}" TextWrapping="NoWrap" /></DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                </Grid>
+              </StackPanel>
+              <!-- The mute LED is not a light setting: it always shows the microphone (BridgeHost.SyncMuteLed). -->
+            </StackPanel>
+          </ScrollViewer>
+        </Border>
+      </Grid>
+    </Grid>
+  </Grid>
+  <!-- The controller colour picker over the page -->
+  <v:LookPicker Name="LightLookPicker" DataContext="{Binding Look}" />
+  </Panel>
+</UserControl>

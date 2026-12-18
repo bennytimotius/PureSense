@@ -1,0 +1,2427 @@
+{
+  "version": 1,
+  "updated": "2026-12-07",
+  "games": [
+    {
+      "name": "007 First Light",
+      "exe": [
+        "007FirstLight.exe"
+      ],
+      "steamAppId": 3768760,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "A Plague Tale: Requiem",
+      "exe": [
+        "APlagueTaleRequiem_x64.exe"
+      ],
+      "steamAppId": 1182900,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Wired USB only on PC per publisher; relayed by DS5 Untethered"
+    },
+    {
+      "name": "A Quiet Place: The Road Ahead",
+      "exe": [
+        "AQuietPlace.exe",
+        "AQuietPlace-Win64-Shipping.exe"
+      ],
+      "steamAppId": 2233120,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options",
+      "steamInstallDir": "AQP"
+    },
+    {
+      "name": "Ace Combat 8: Wings of Theve",
+      "exe": [
+        "acz.exe"
+      ],
+      "steamAppId": 2288340,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options",
+      "steamInstallDir": "ACE COMBAT 8"
+    },
+    {
+      "name": "Active Matter",
+      "exe": [
+        "active_matter_BE.exe"
+      ],
+      "steamAppId": 2887580,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Aeterna Lucis",
+      "exe": [],
+      "steamAppId": 2710920,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "Alan Wake 2",
+      "exe": [
+        "AlanWake2.exe"
+      ],
+      "steamAppId": null,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Epic Games Store only"
+    },
+    {
+      "name": "Animal Well",
+      "exe": [
+        "Animal Well.exe"
+      ],
+      "steamAppId": 813230,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Apex Legends",
+      "exe": [
+        "r5apex.exe"
+      ],
+      "steamAppId": 1172470,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki DualSense lists; exe name not verified"
+    },
+    {
+      "name": "ARC Raiders",
+      "exe": [
+        "PioneerGame.exe"
+      ],
+      "steamAppId": 1808500,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Arknights: Endfield",
+      "exe": [
+        "Endfield.exe"
+      ],
+      "steamAppId": 4732690,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Assassin's Creed Mirage",
+      "exe": [
+        "ACMirage.exe"
+      ],
+      "steamAppId": 3035570,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": "medium",
+      "notes": "Wired USB only on PC per publisher; relayed by DS5 Untethered"
+    },
+    {
+      "name": "Assassin's Creed Shadows",
+      "exe": [
+        "ACShadows.exe"
+      ],
+      "steamAppId": 3159330,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Adaptive triggers only per PCGamingWiki"
+    },
+    {
+      "name": "Assassin's Creed Valhalla",
+      "exe": [
+        "ACValhalla.exe"
+      ],
+      "steamAppId": 2208920,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki DualSense lists; exe name not verified"
+    },
+    {
+      "name": "Assassin's Creed: Black Flag Resynced",
+      "exe": [
+        "ACBlackFlag.exe"
+      ],
+      "steamAppId": 3751950,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Assetto Corsa",
+      "exe": [
+        "AssettoCorsa.exe"
+      ],
+      "steamAppId": 244210,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Avatar: Frontiers of Pandora",
+      "exe": [
+        "afop.exe"
+      ],
+      "steamAppId": 2840770,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Wired USB only on PC per publisher; relayed by DS5 Untethered",
+      "steamInstallDir": "AFOP"
+    },
+    {
+      "name": "Banishers: Ghosts of New Eden",
+      "exe": [
+        "Banishers-Win64-Shipping.exe",
+        "NWD.exe",
+        "NWD-Win64-Shipping.exe"
+      ],
+      "steamAppId": 1493640,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Battlefield 6",
+      "exe": [
+        "bf6.exe"
+      ],
+      "steamAppId": 2807960,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "low",
+      "notes": "Added from PCGamingWiki DualSense lists; exe name not verified"
+    },
+    {
+      "name": "BeamNG.drive",
+      "exe": [
+        "BeamNG.drive.exe"
+      ],
+      "steamAppId": 284160,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Beast of Reincarnation",
+      "exe": [
+        "BeastOfReincarnation.exe"
+      ],
+      "steamAppId": 2001760,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Black Myth: Wukong",
+      "exe": [
+        "b1-Win64-Shipping.exe"
+      ],
+      "steamAppId": 2358720,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": ""
+    },
+    {
+      "name": "Borderlands 4",
+      "exe": [
+        "Borderlands4.exe"
+      ],
+      "steamAppId": 1285190,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Bramble: The Mountain King",
+      "exe": [
+        "Bramble_TMK.exe"
+      ],
+      "steamAppId": 1623940,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Bugsnax",
+      "exe": [
+        "Bugsnax.exe"
+      ],
+      "steamAppId": 674140,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Cairn",
+      "exe": [
+        "Cairn.exe"
+      ],
+      "steamAppId": 1588550,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Call of Duty HQ",
+      "exe": [
+        "cod.exe",
+        "cod22-cod.exe"
+      ],
+      "steamAppId": 1938090,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Steam app 1938090: Modern Warfare II, Warzone, Black Ops 6 and Modern Warfare III install into Call of Duty HQ and run as cod.exe, so they are one entry; Modern Warfare III has adaptive triggers only. Not named \"Call of Duty\": Call of Duty (2003) installs into a folder of that name",
+      "aliases": [
+        "Call of Duty: Black Ops 6",
+        "Call of Duty: Modern Warfare II",
+        "Call of Duty: Modern Warfare III",
+        "Call of Duty: Warzone 2.0"
+      ]
+    },
+    {
+      "name": "Call of Duty: Black Ops Cold War",
+      "exe": [
+        "BlackOpsColdWar.exe"
+      ],
+      "steamAppId": 1985810,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Call of Duty: Modern Warfare 4",
+      "exe": [],
+      "steamAppId": 4435490,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "Call of the Wild: The Angler",
+      "exe": [
+        "CotWTheAngler_Steam.exe",
+        "CotWTheAngler_Steam_R.exe",
+        "CotWTheAngler_Steam_P.exe"
+      ],
+      "steamAppId": 1408610,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Clive Barker's Hellraiser: Revival",
+      "exe": [
+        "Hellraiser.exe"
+      ],
+      "steamAppId": 1551980,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Cloudheim",
+      "exe": [
+        "CloudheimSteam.exe"
+      ],
+      "steamAppId": 2070270,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Control",
+      "exe": [
+        "Control_DX12.exe",
+        "Control_DX11.exe"
+      ],
+      "steamAppId": 870780,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Adaptive triggers via Ultimate Edition update"
+    },
+    {
+      "name": "Control Resonant",
+      "exe": [
+        "CONTROLResonant.exe"
+      ],
+      "steamAppId": 3669870,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Crime Boss: Rockay City",
+      "exe": [
+        "CrimeBoss.exe"
+      ],
+      "steamAppId": 2933080,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Crimson Desert",
+      "exe": [
+        "CrimsonDesert.exe"
+      ],
+      "steamAppId": 3321460,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Cronos: The New Dawn",
+      "exe": [
+        "Cronos.exe"
+      ],
+      "steamAppId": 2101960,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Cthulhu: The Cosmic Abyss",
+      "exe": [
+        "CthulhuTCA.exe"
+      ],
+      "steamAppId": 2760560,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options",
+      "steamInstallDir": "CthulhuTCA"
+    },
+    {
+      "name": "Cyberpunk 2077",
+      "exe": [
+        "Cyberpunk2077.exe"
+      ],
+      "steamAppId": 1091500,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added in patch 2.1; Wired USB only on PC per publisher; relayed by DS5 Untethered"
+    },
+    {
+      "name": "Dave the Diver",
+      "exe": [
+        "DaveTheDiver.exe"
+      ],
+      "steamAppId": 1868140,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Days Gone",
+      "exe": [
+        "DaysGone.exe"
+      ],
+      "steamAppId": 1259420,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Adaptive triggers only per PCGamingWiki"
+    },
+    {
+      "name": "Deadzone: Rogue",
+      "exe": [],
+      "steamAppId": 3228590,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "Deadzone: Rogue 2",
+      "exe": [],
+      "steamAppId": 4465790,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "Death Stranding",
+      "exe": [],
+      "steamAppId": 1190460,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "Death Stranding 2: On the Beach",
+      "exe": [
+        "DS2.exe"
+      ],
+      "steamAppId": 3280350,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Death Stranding Director's Cut",
+      "exe": [
+        "DeathStranding.exe"
+      ],
+      "steamAppId": 1850570,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Wired USB only on PC per publisher; relayed by DS5 Untethered"
+    },
+    {
+      "name": "Deathloop",
+      "exe": [
+        "Deathloop.exe"
+      ],
+      "steamAppId": 1252330,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Wired USB only on PC per publisher; relayed by DS5 Untethered"
+    },
+    {
+      "name": "Delta Force (2024)",
+      "exe": [],
+      "steamAppId": 2507950,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "Depersonalization",
+      "exe": [],
+      "steamAppId": 1477070,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "DiRT 4",
+      "exe": [
+        "dirt4.exe"
+      ],
+      "steamAppId": 421020,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "DiRT Rally",
+      "exe": [
+        "drt.exe"
+      ],
+      "steamAppId": 310560,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "DiRT Rally 2.0",
+      "exe": [
+        "dirtrally2.exe"
+      ],
+      "steamAppId": 690790,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Dolmen",
+      "exe": [
+        "Dolmen.exe"
+      ],
+      "steamAppId": 831050,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Dragon Age: The Veilguard",
+      "exe": [
+        "Dragon Age The Veilguard.exe"
+      ],
+      "steamAppId": 1845910,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": "low",
+      "notes": "Added from PCGamingWiki DualSense lists; exe name not verified"
+    },
+    {
+      "name": "Duck Game",
+      "exe": [
+        "DuckGame.exe"
+      ],
+      "steamAppId": 312530,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Dying Light",
+      "exe": [
+        "DyingLightGame.exe",
+        "DyingLightPlayer.exe"
+      ],
+      "steamAppId": 239140,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Dying Light 2 Stay Human",
+      "exe": [
+        "DyingLightGame_x64_rwdi.exe"
+      ],
+      "steamAppId": 534380,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "low",
+      "notes": "Added from PCGamingWiki DualSense lists; exe name not verified",
+      "steamInstallDir": "Dying Light 2"
+    },
+    {
+      "name": "Dying Light: The Beast",
+      "exe": [
+        "DyingLightGame_TheBeast_x64_rwdi.exe"
+      ],
+      "steamAppId": 3008130,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "EA Sports WRC",
+      "exe": [
+        "WRC.exe"
+      ],
+      "steamAppId": 1849250,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": "low",
+      "notes": "Added from PCGamingWiki DualSense lists; exe name not verified"
+    },
+    {
+      "name": "Eriksholm: The Stolen Dream",
+      "exe": [
+        "Eriksholm.exe"
+      ],
+      "steamAppId": 2377280,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Euro Truck Simulator 2",
+      "exe": [
+        "eurotrucks2.exe"
+      ],
+      "steamAppId": 227300,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Everspace 2",
+      "exe": [
+        "Everspace2.exe"
+      ],
+      "steamAppId": 1128920,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "F1 2021",
+      "exe": [
+        "F1_2021_dx12.exe"
+      ],
+      "steamAppId": 1134570,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "F1 22",
+      "exe": [
+        "F1_22.exe"
+      ],
+      "steamAppId": 1692250,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "F1 23",
+      "exe": [
+        "F1_23.exe"
+      ],
+      "steamAppId": 2108330,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": ""
+    },
+    {
+      "name": "F1 24",
+      "exe": [
+        "F1_24.exe"
+      ],
+      "steamAppId": 2488620,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": ""
+    },
+    {
+      "name": "F1 25",
+      "exe": [
+        "F1_25.exe"
+      ],
+      "steamAppId": 3059520,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki DualSense lists; exe name not verified"
+    },
+    {
+      "name": "Fallout 4",
+      "exe": [],
+      "steamAppId": 377160,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "Fantasian Neo Dimension",
+      "exe": [
+        "FantasianND.exe"
+      ],
+      "steamAppId": 2844850,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Far Cry 6",
+      "exe": [
+        "FarCry6.exe"
+      ],
+      "steamAppId": 2369390,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki DualSense lists; exe name not verified"
+    },
+    {
+      "name": "FBC: Firebreak",
+      "exe": [
+        "FBCFirebreak.exe"
+      ],
+      "steamAppId": 2272540,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Final Fantasy VII Rebirth",
+      "exe": [
+        "ff7rebirth_.exe",
+        "ff7rebirth.exe"
+      ],
+      "steamAppId": 2909400,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Wired USB only on PC per publisher; relayed by DS5 Untethered; launch exe added from Steam's launch options"
+    },
+    {
+      "name": "Final Fantasy VII Remake Intergrade",
+      "exe": [
+        "ff7remake_.exe",
+        "ff7remake.exe"
+      ],
+      "steamAppId": 1462040,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "launch exe added from Steam's launch options",
+      "steamInstallDir": "FINAL FANTASY VII REMAKE"
+    },
+    {
+      "name": "Final Fantasy XIV: A Realm Reborn",
+      "exe": [
+        "ffxivboot.exe"
+      ],
+      "steamAppId": 39210,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options",
+      "steamInstallDir": "FINAL FANTASY XIV Online"
+    },
+    {
+      "name": "Final Fantasy XVI",
+      "exe": [
+        "ffxvi.exe"
+      ],
+      "steamAppId": 2515020,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Wired USB only on PC per publisher; relayed by DS5 Untethered"
+    },
+    {
+      "name": "Fobia: St. Dinfna Hotel",
+      "exe": [
+        "Fobia.exe"
+      ],
+      "steamAppId": 1298140,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Forspoken",
+      "exe": [
+        "Forspoken.exe"
+      ],
+      "steamAppId": 1680880,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Wired USB only on PC per publisher; relayed by DS5 Untethered"
+    },
+    {
+      "name": "Forza Horizon 4",
+      "exe": [
+        "ForzaHorizon4.exe"
+      ],
+      "steamAppId": 1293830,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Forza Horizon 5",
+      "exe": [
+        "ForzaHorizon5.exe"
+      ],
+      "steamAppId": 1551360,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki DualSense lists; exe name not verified"
+    },
+    {
+      "name": "Forza Horizon 6",
+      "exe": [
+        "forzahorizon6.exe"
+      ],
+      "steamAppId": 2483190,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Forza Motorsport 7",
+      "exe": [],
+      "steamAppId": null,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "Gears of War: E-Day",
+      "exe": [],
+      "steamAppId": 3010850,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown",
+      "steamInstallDir": "GoWEDay"
+    },
+    {
+      "name": "Genshin Impact",
+      "exe": [],
+      "steamAppId": null,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "Ghost of Tsushima",
+      "exe": [
+        "GhostOfTsushima.exe"
+      ],
+      "steamAppId": 2215430,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Wired USB only on PC per publisher; relayed by DS5 Untethered",
+      "steamInstallDir": "Ghost of Tsushima DIRECTOR'S CUT"
+    },
+    {
+      "name": "Ghostwire: Tokyo",
+      "exe": [
+        "GWT.exe"
+      ],
+      "steamAppId": 1475810,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Wired USB only on PC per publisher; relayed by DS5 Untethered"
+    },
+    {
+      "name": "God of War",
+      "exe": [
+        "GoW.exe"
+      ],
+      "steamAppId": 1593500,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Adaptive triggers only per PCGamingWiki"
+    },
+    {
+      "name": "God of War Ragnarok",
+      "exe": [
+        "GoWR.exe"
+      ],
+      "steamAppId": 2322010,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Wired USB only on PC per publisher; relayed by DS5 Untethered"
+    },
+    {
+      "name": "Godbreakers",
+      "exe": [],
+      "steamAppId": 2687400,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "Granblue Fantasy: Relink",
+      "exe": [
+        "granblue_fantasy_relink.exe"
+      ],
+      "steamAppId": 881020,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Grand Theft Auto V",
+      "exe": [],
+      "steamAppId": 271590,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "Grand Theft Auto V Enhanced",
+      "exe": [],
+      "steamAppId": 3240220,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "Grand Theft Auto: San Andreas",
+      "exe": [
+        "gta-sa.exe"
+      ],
+      "steamAppId": 12120,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Gravity Circuit",
+      "exe": [
+        "GravityCircuit.exe"
+      ],
+      "steamAppId": 858710,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Half-Life: Alyx",
+      "exe": [
+        "hlvr.exe"
+      ],
+      "steamAppId": 546560,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Halo: Campaign Evolved",
+      "exe": [
+        "HaloCampaignEvolved.exe"
+      ],
+      "steamAppId": 2806050,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Haste",
+      "exe": [
+        "Haste.exe"
+      ],
+      "steamAppId": 1796470,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Hell is Us",
+      "exe": [
+        "HellIsUs.exe"
+      ],
+      "steamAppId": 1620730,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Hellblade II: Senua's Saga",
+      "exe": [
+        "Hellblade2-Win64-Shipping.exe"
+      ],
+      "steamAppId": 2461850,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "low",
+      "notes": "Added from PCGamingWiki DualSense lists; exe name not verified",
+      "steamInstallDir": "Senua's Saga Hellblade II"
+    },
+    {
+      "name": "Helldivers 2",
+      "exe": [
+        "helldivers2.exe"
+      ],
+      "steamAppId": 553850,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki DualSense lists; exe name not verified"
+    },
+    {
+      "name": "Hi-Fi Rush",
+      "exe": [
+        "Hi-Fi-RUSH.exe"
+      ],
+      "steamAppId": 1817230,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "low",
+      "notes": "Added from PCGamingWiki DualSense lists; exe name not verified"
+    },
+    {
+      "name": "Hogwarts Legacy",
+      "exe": [
+        "HogwartsLegacy.exe"
+      ],
+      "steamAppId": 990080,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": "medium",
+      "notes": "Wired USB only on PC per publisher; relayed by DS5 Untethered"
+    },
+    {
+      "name": "Horizon Forbidden West",
+      "exe": [
+        "HorizonForbiddenWest.exe"
+      ],
+      "steamAppId": 2420110,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Wired USB only on PC per publisher; relayed by DS5 Untethered",
+      "steamInstallDir": "Horizon Forbidden West Complete Edition"
+    },
+    {
+      "name": "Horizon Zero Dawn Remastered",
+      "exe": [
+        "HorizonZeroDawnRemastered.exe"
+      ],
+      "steamAppId": 2561580,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Wired USB only on PC per publisher; relayed by DS5 Untethered"
+    },
+    {
+      "name": "Indiana Jones and the Great Circle",
+      "exe": [
+        "TheGreatCircle.exe"
+      ],
+      "steamAppId": 2677660,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Wired USB only on PC per publisher; relayed by DS5 Untethered",
+      "steamInstallDir": "The Great Circle"
+    },
+    {
+      "name": "Infinity Nikki",
+      "exe": [],
+      "steamAppId": 3164330,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "Jak 3 (OpenGOAL)",
+      "exe": [],
+      "steamAppId": null,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "Jak II (OpenGOAL)",
+      "exe": [],
+      "steamAppId": null,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "John Carpenter's Toxic Commando",
+      "exe": [
+        "John Carpenter's Toxic Commando.exe",
+        "HordeModeClientSteamRelease.exe",
+        "HordeModeClientSteamRetail.exe"
+      ],
+      "steamAppId": 2157830,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Kingdom Come: Deliverance II",
+      "exe": [
+        "KingdomCome.exe"
+      ],
+      "steamAppId": 1771300,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "low",
+      "notes": "Added from PCGamingWiki DualSense lists; exe name not verified",
+      "steamInstallDir": "KingdomComeDeliverance2"
+    },
+    {
+      "name": "Lego Batman: Legacy of the Dark Knight",
+      "exe": [
+        "LEGOBatmanLotDK.exe",
+        "LEGOBatmanLotDK-Win64-Shipping.exe"
+      ],
+      "steamAppId": 2215200,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "high",
+      "notes": "Exe names confirmed on a running install (launcher and Unreal Engine game binary)"
+    },
+    {
+      "name": "Lego Horizon Adventures",
+      "exe": [
+        "LegoHorizonAdventures.exe"
+      ],
+      "steamAppId": 2428810,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Lords of the Fallen (2023)",
+      "exe": [
+        "LOTF2-Win64-Shipping.exe"
+      ],
+      "steamAppId": 1501750,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": "low",
+      "notes": "Added from PCGamingWiki DualSense lists; exe name not verified"
+    },
+    {
+      "name": "Lost Soul Aside",
+      "exe": [
+        "LostSoulAside.exe"
+      ],
+      "steamAppId": 3378960,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Luto",
+      "exe": [
+        "Luto.exe"
+      ],
+      "steamAppId": 1729740,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Marathon (2026)",
+      "exe": [],
+      "steamAppId": 3065800,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "Marvel Rivals",
+      "exe": [
+        "Marvel-Win64-Shipping.exe"
+      ],
+      "steamAppId": 2767030,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "low",
+      "notes": "Added from PCGamingWiki DualSense lists; exe name not verified"
+    },
+    {
+      "name": "Marvel Tōkon: Fighting Souls",
+      "exe": [],
+      "steamAppId": 3787240,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown",
+      "steamInstallDir": "MTFS"
+    },
+    {
+      "name": "Marvel's Spider-Man 2",
+      "exe": [
+        "Spider-Man2.exe"
+      ],
+      "steamAppId": 2651280,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Wired USB only on PC per publisher; relayed by DS5 Untethered"
+    },
+    {
+      "name": "Marvel's Spider-Man Remastered",
+      "exe": [
+        "Spider-Man.exe"
+      ],
+      "steamAppId": 1817070,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Wired USB only on PC per publisher; relayed by DS5 Untethered"
+    },
+    {
+      "name": "Marvel's Spider-Man: Miles Morales",
+      "exe": [
+        "MilesMorales.exe"
+      ],
+      "steamAppId": 1817190,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Wired USB only on PC per publisher; relayed by DS5 Untethered"
+    },
+    {
+      "name": "Mecha Break",
+      "exe": [],
+      "steamAppId": 2452280,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "Metal Gear Solid Delta: Snake Eater",
+      "exe": [
+        "MGSDelta-Win64-Shipping.exe"
+      ],
+      "steamAppId": 2417610,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": "low",
+      "notes": "Added from PCGamingWiki DualSense lists; exe name not verified",
+      "steamInstallDir": "MGSDelta"
+    },
+    {
+      "name": "Metal Gear Solid V: Ground Zeroes",
+      "exe": [
+        "MgsGroundZeroes.exe"
+      ],
+      "steamAppId": 311340,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options",
+      "steamInstallDir": "Metal Gear Solid Ground Zeroes"
+    },
+    {
+      "name": "Metal Gear Solid V: The Phantom Pain",
+      "exe": [
+        "mgsvtpp.exe"
+      ],
+      "steamAppId": 287700,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options",
+      "steamInstallDir": "MGS_TPP"
+    },
+    {
+      "name": "Metro 2033 Redux",
+      "exe": [],
+      "steamAppId": 286690,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "Metro Exodus Enhanced Edition",
+      "exe": [
+        "MetroExodus.exe"
+      ],
+      "steamAppId": 412020,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Enhanced Edition only; ships under base Metro Exodus Steam app 412020",
+      "steamInstallDir": "Metro Exodus"
+    },
+    {
+      "name": "Microsoft Flight Simulator 2024",
+      "exe": [
+        "FlightSimulator2024.exe"
+      ],
+      "steamAppId": 2537590,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options",
+      "steamInstallDir": "MSFS2024"
+    },
+    {
+      "name": "MindsEye",
+      "exe": [
+        "MindsEye.exe"
+      ],
+      "steamAppId": 3265250,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Mistfall Hunter",
+      "exe": [],
+      "steamAppId": 3282300,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "Mixtape",
+      "exe": [
+        "Mixtape.exe"
+      ],
+      "steamAppId": 2582320,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Monster Hunter Wilds",
+      "exe": [
+        "MonsterHunterWilds.exe"
+      ],
+      "steamAppId": 2246340,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": ""
+    },
+    {
+      "name": "Mortal Shell II",
+      "exe": [
+        "MortalShell2.exe"
+      ],
+      "steamAppId": 2584270,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Neva",
+      "exe": [
+        "Neva.exe"
+      ],
+      "steamAppId": 2420660,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Neverness to Everness",
+      "exe": [],
+      "steamAppId": 4508340,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "Ninja Gaiden 4",
+      "exe": [
+        "NINJAGAIDEN4-Steam.exe"
+      ],
+      "steamAppId": 2627260,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Nioh 3",
+      "exe": [
+        "Nioh3.exe"
+      ],
+      "steamAppId": 3681010,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "No Man's Sky",
+      "exe": [
+        "NMS.exe"
+      ],
+      "steamAppId": 275850,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki lists; triggers also over Bluetooth"
+    },
+    {
+      "name": "Off the Grid",
+      "exe": [
+        "start_offthegrid.exe"
+      ],
+      "steamAppId": 3659280,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Onimusha: Way of the Sword",
+      "exe": [
+        "OnimushaWotS.exe"
+      ],
+      "steamAppId": 2638890,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options",
+      "steamInstallDir": "OnimushaWotS"
+    },
+    {
+      "name": "Overwatch 2",
+      "exe": [
+        "Overwatch.exe"
+      ],
+      "steamAppId": 2357570,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "P.T. for PC",
+      "exe": [],
+      "steamAppId": null,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "Pacific Drive",
+      "exe": [
+        "PenDriverPro.exe"
+      ],
+      "steamAppId": 1458140,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Painkiller (2025)",
+      "exe": [],
+      "steamAppId": 2300120,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "Phantom Blade Zero",
+      "exe": [
+        "PBZ.exe"
+      ],
+      "steamAppId": 4115450,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options",
+      "steamInstallDir": "PBZ"
+    },
+    {
+      "name": "Pragmata",
+      "exe": [
+        "PRAGMATA.exe"
+      ],
+      "steamAppId": 3357650,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Prince of Persia: The Lost Crown",
+      "exe": [
+        "TheLostCrown.exe"
+      ],
+      "steamAppId": 2751000,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": "low",
+      "notes": "Added from PCGamingWiki DualSense lists; exe name not verified"
+    },
+    {
+      "name": "Project Colored Mountains",
+      "exe": [
+        "PROJECT COLORED MOUNTAINS.exe"
+      ],
+      "steamAppId": 2340980,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Ratchet & Clank: Rift Apart",
+      "exe": [
+        "RiftApart.exe"
+      ],
+      "steamAppId": 1895880,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Wired USB only on PC per publisher; relayed by DS5 Untethered"
+    },
+    {
+      "name": "Rayman Origins: Enhanced Edition",
+      "exe": [],
+      "steamAppId": 4315530,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "Ready or Not",
+      "exe": [
+        "ReadyOrNot-Win64-Shipping.exe"
+      ],
+      "steamAppId": 1144200,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": ""
+    },
+    {
+      "name": "Red Dead Redemption 2",
+      "exe": [
+        "RDR2.exe",
+        "PlayRDR2.exe"
+      ],
+      "steamAppId": 1174180,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki DualSense lists; exe name not verified; launch exe added from Steam's launch options"
+    },
+    {
+      "name": "Resident Evil 5",
+      "exe": [],
+      "steamAppId": 21690,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "Resident Evil Requiem",
+      "exe": [
+        "re9.exe"
+      ],
+      "steamAppId": 3764200,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options",
+      "steamInstallDir": "RESIDENT EVIL requiem BIOHAZARD requiem"
+    },
+    {
+      "name": "Resonance: A Plague Tale Legacy",
+      "exe": [
+        "Resonance.exe"
+      ],
+      "steamAppId": 2713000,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Returnal",
+      "exe": [
+        "Returnal-Win64-Shipping.exe"
+      ],
+      "steamAppId": 1649240,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Wired USB only on PC per publisher; relayed by DS5 Untethered"
+    },
+    {
+      "name": "Rise of the Ronin",
+      "exe": [
+        "Ronin.exe"
+      ],
+      "steamAppId": 1340990,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "low",
+      "notes": "Added from PCGamingWiki DualSense lists; exe name not verified"
+    },
+    {
+      "name": "Riven (2024)",
+      "exe": [],
+      "steamAppId": 1712350,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown",
+      "steamInstallDir": "Riven_2023"
+    },
+    {
+      "name": "RoadCraft",
+      "exe": [
+        "Roadcraft - Retail.exe"
+      ],
+      "steamAppId": 2104890,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Rocket League",
+      "exe": [
+        "RocketLeague.exe"
+      ],
+      "steamAppId": 252950,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "S.T.A.L.K.E.R. 2: Heart of Chornobyl",
+      "exe": [
+        "Stalker2-Win64-Shipping.exe"
+      ],
+      "steamAppId": 1643320,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "low",
+      "notes": "Added from PCGamingWiki DualSense lists; exe name not verified"
+    },
+    {
+      "name": "S.T.A.L.K.E.R.: Call of Prypiat Enhanced Edition",
+      "exe": [],
+      "steamAppId": 2427430,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown",
+      "steamInstallDir": "STALKER Call of Prypiat - EE"
+    },
+    {
+      "name": "S.T.A.L.K.E.R.: Clear Sky Enhanced Edition",
+      "exe": [],
+      "steamAppId": 2427420,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown",
+      "steamInstallDir": "STALKER Clear Sky - EE"
+    },
+    {
+      "name": "S.T.A.L.K.E.R.: Shadow of Chornobyl Enhanced Edition",
+      "exe": [],
+      "steamAppId": 2427410,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown",
+      "steamInstallDir": "STALKER Shadow of Chornobyl - EE"
+    },
+    {
+      "name": "Sackboy: A Big Adventure",
+      "exe": [
+        "GameApp_PcDx12.exe"
+      ],
+      "steamAppId": 1599660,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Wired USB only on PC per publisher; relayed by DS5 Untethered"
+    },
+    {
+      "name": "Satisfactory",
+      "exe": [
+        "FactoryGameSteam.exe"
+      ],
+      "steamAppId": 526870,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Scars Above",
+      "exe": [
+        "ScarsAbove.exe"
+      ],
+      "steamAppId": 1196090,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Screamer (2026)",
+      "exe": [],
+      "steamAppId": 2814990,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "Sea of Thieves",
+      "exe": [
+        "SoTGame.exe",
+        "SeaOfThieves.exe"
+      ],
+      "steamAppId": 1172620,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki DualSense lists; exe name not verified; launch exe added from Steam's launch options"
+    },
+    {
+      "name": "SEASON: A letter to the future",
+      "exe": [
+        "Sea.exe"
+      ],
+      "steamAppId": 695330,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Signalis",
+      "exe": [
+        "SIGNALIS.exe"
+      ],
+      "steamAppId": 1262350,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Silent Hill 2",
+      "exe": [
+        "SHProto-Win64-Shipping.exe"
+      ],
+      "steamAppId": 2124490,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Wired USB only on PC per publisher; relayed by DS5 Untethered"
+    },
+    {
+      "name": "Silent Hill: Townfall",
+      "exe": [
+        "Townfall.exe"
+      ],
+      "steamAppId": 1636440,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Skate",
+      "exe": [],
+      "steamAppId": 3354750,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "Skull and Bones",
+      "exe": [
+        "skullandbones.exe"
+      ],
+      "steamAppId": 2853730,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Sleep Awake",
+      "exe": [
+        "ProjectHProd.exe"
+      ],
+      "steamAppId": 2446540,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Sonic Racing: CrossWorlds",
+      "exe": [
+        "SonicRacingCrossWorlds.exe"
+      ],
+      "steamAppId": 2486820,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Sonic Superstars",
+      "exe": [
+        "SonicSuperstars_boot.exe"
+      ],
+      "steamAppId": 2022670,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Star Wars Jedi: Survivor",
+      "exe": [
+        "JediSurvivor.exe"
+      ],
+      "steamAppId": 1774580,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Wired USB only on PC per publisher; relayed by DS5 Untethered",
+      "steamInstallDir": "Jedi Survivor"
+    },
+    {
+      "name": "Star Wars Outlaws",
+      "exe": [
+        "Outlaws.exe"
+      ],
+      "steamAppId": 2842040,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "low",
+      "notes": "Added from PCGamingWiki DualSense lists; exe name not verified"
+    },
+    {
+      "name": "Star Wars: Galactic Racer",
+      "exe": [],
+      "steamAppId": 4078430,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "Stellar Blade",
+      "exe": [
+        "SB-Win64-Shipping.exe"
+      ],
+      "steamAppId": 3489700,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Wired USB only on PC per publisher; relayed by DS5 Untethered"
+    },
+    {
+      "name": "Still Wakes the Deep",
+      "exe": [
+        "StillWakesTheDeep.exe"
+      ],
+      "steamAppId": 1622910,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Stray",
+      "exe": [
+        "Stray-Win64-Shipping.exe"
+      ],
+      "steamAppId": 1332010,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": "low",
+      "notes": "Added from PCGamingWiki DualSense lists; exe name not verified"
+    },
+    {
+      "name": "Styx: Blades of Greed",
+      "exe": [
+        "Styx3.exe"
+      ],
+      "steamAppId": 3290690,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options",
+      "steamInstallDir": "Styx3"
+    },
+    {
+      "name": "Suicide Squad: Kill the Justice League",
+      "exe": [],
+      "steamAppId": 315210,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "Sword of the Sea",
+      "exe": [
+        "SwordOfTheSea.exe"
+      ],
+      "steamAppId": 2453160,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "System Shock 2: 25th Anniversary Remaster",
+      "exe": [
+        "SystemShock2Remastered.exe"
+      ],
+      "steamAppId": 866570,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options",
+      "steamInstallDir": "System Shock 2 Remastered"
+    },
+    {
+      "name": "Tainted Grail: The Fall of Avalon",
+      "exe": [
+        "Fall of Avalon.exe"
+      ],
+      "steamAppId": 1466060,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options",
+      "steamInstallDir": "Tainted Grail FoA"
+    },
+    {
+      "name": "Tekken 8",
+      "exe": [
+        "Polaris-Win64-Shipping.exe",
+        "TEKKEN 8.exe"
+      ],
+      "steamAppId": 1778820,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": "low",
+      "notes": "Added from PCGamingWiki DualSense lists; exe name not verified; launch exe added from Steam's launch options"
+    },
+    {
+      "name": "Test Drive Unlimited Solar Crown",
+      "exe": [
+        "TDUSC.exe"
+      ],
+      "steamAppId": 1249970,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options",
+      "steamInstallDir": "TDUSC"
+    },
+    {
+      "name": "The Chant",
+      "exe": [
+        "Chant.exe"
+      ],
+      "steamAppId": 1577250,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "The Crew Motorfest",
+      "exe": [
+        "TheCrewMotorfest.exe"
+      ],
+      "steamAppId": 2698940,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "The Elder Scrolls IV: Oblivion Remastered",
+      "exe": [
+        "OblivionRemastered.exe"
+      ],
+      "steamAppId": 2623190,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options",
+      "steamInstallDir": "Oblivion Remastered"
+    },
+    {
+      "name": "The Elder Scrolls V: Skyrim Special Edition",
+      "exe": [],
+      "steamAppId": 489830,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown",
+      "steamInstallDir": "Skyrim Special Edition"
+    },
+    {
+      "name": "The First Berserker: Khazan",
+      "exe": [],
+      "steamAppId": 2680010,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "The First Descendant",
+      "exe": [
+        "TheFirstDescendant.exe"
+      ],
+      "steamAppId": 2074920,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "The Last of Us Part I",
+      "exe": [
+        "tlou-i.exe",
+        "t1x-release.exe",
+        "t1x-rtm.exe"
+      ],
+      "steamAppId": 1888930,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Wired USB only on PC per publisher; relayed by DS5 Untethered; launch exe added from Steam's launch options"
+    },
+    {
+      "name": "The Last of Us Part II Remastered",
+      "exe": [
+        "tlou-ii.exe",
+        "t2r-steam-release.exe",
+        "tlou-ii-l.exe"
+      ],
+      "steamAppId": 2531310,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Wired USB only on PC per publisher; relayed by DS5 Untethered; launch exe added from Steam's launch options",
+      "steamInstallDir": "The Last of Us Part II"
+    },
+    {
+      "name": "The Riftbreaker",
+      "exe": [
+        "riftbreaker_win_release.exe"
+      ],
+      "steamAppId": 780310,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "The Sinking City 2",
+      "exe": [
+        "TheSinkingCity2.exe"
+      ],
+      "steamAppId": 2825860,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "The Smurfs 2: The Prisoner of the Green Stone",
+      "exe": [
+        "SM2.exe"
+      ],
+      "steamAppId": 2397500,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options",
+      "steamInstallDir": "Smurfs Adventure 2"
+    },
+    {
+      "name": "The Witcher 3: Wild Hunt",
+      "exe": [
+        "witcher3.exe"
+      ],
+      "steamAppId": 292030,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki DualSense lists; exe name not verified",
+      "steamInstallDir": "The Witcher 3"
+    },
+    {
+      "name": "Tom Clancy's Rainbow Six Extraction",
+      "exe": [
+        "R6-Extraction.exe"
+      ],
+      "steamAppId": 2379390,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Tom Clancy's Rainbow Six Siege",
+      "exe": [
+        "RainbowSix.exe"
+      ],
+      "steamAppId": 359550,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Tomb Raider (2013)",
+      "exe": [],
+      "steamAppId": 203160,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "Tony Hawk's Pro Skater 3 + 4",
+      "exe": [
+        "THPS34.exe"
+      ],
+      "steamAppId": 2545710,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options",
+      "steamInstallDir": "THPS34"
+    },
+    {
+      "name": "Tormented Souls 2",
+      "exe": [
+        "TormentedSouls2.exe"
+      ],
+      "steamAppId": 2464280,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Tour de France 2026",
+      "exe": [],
+      "steamAppId": 3936520,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "Uncharted: Legacy of Thieves Collection",
+      "exe": [
+        "u4.exe",
+        "tll.exe"
+      ],
+      "steamAppId": 1659420,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Wired USB only on PC per publisher; relayed by DS5 Untethered"
+    },
+    {
+      "name": "Until Dawn",
+      "exe": [
+        "Bates-Win64-Shipping.exe"
+      ],
+      "steamAppId": 2172010,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Wired USB only on PC per publisher; relayed by DS5 Untethered"
+    },
+    {
+      "name": "V Rising",
+      "exe": [
+        "VRising.exe"
+      ],
+      "steamAppId": 1604030,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "War Robots: Frontiers",
+      "exe": [],
+      "steamAppId": 1491000,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown",
+      "steamInstallDir": "WRFrontiers"
+    },
+    {
+      "name": "Warframe",
+      "exe": [],
+      "steamAppId": 230410,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "Warhammer 40,000: Space Marine 2",
+      "exe": [
+        "Warhammer 40000 Space Marine 2.exe"
+      ],
+      "steamAppId": 2183900,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "low",
+      "notes": "",
+      "steamInstallDir": "Space Marine 2"
+    },
+    {
+      "name": "Where Winds Meet",
+      "exe": [
+        "wwm.exe"
+      ],
+      "steamAppId": 3564740,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "World War Z",
+      "exe": [
+        "wwzRetail.exe"
+      ],
+      "steamAppId": 699130,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options",
+      "steamInstallDir": "WWZ"
+    },
+    {
+      "name": "WRC 10: FIA World Rally Championship",
+      "exe": [
+        "WRC10.exe"
+      ],
+      "steamAppId": 1462810,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "medium",
+      "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "WRC Generations",
+      "exe": [
+        "WRCG.exe"
+      ],
+      "steamAppId": 1953520,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": "low",
+      "notes": "",
+      "steamInstallDir": "WRC Generations - The FIA WRC Official Game"
+    },
+    {
+      "name": "Wuthering Waves",
+      "exe": [],
+      "steamAppId": 3513350,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "XDefiant",
+      "exe": [],
+      "steamAppId": null,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    },
+    {
+      "name": "Yakuza Kiwami 3 & Dark Ties",
+      "exe": [],
+      "steamAppId": 3937550,
+      "haptics": false,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown",
+      "steamInstallDir": "YakuzaKiwami3"
+    },
+    {
+      "name": "Zenless Zone Zero",
+      "exe": [],
+      "steamAppId": 4162040,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
+    }
+  ]
+}

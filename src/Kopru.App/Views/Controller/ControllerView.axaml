@@ -1,0 +1,101 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Kopru.App.ViewModels" xmlns:v="using:Kopru.App.Views"
+             xmlns:c="using:Kopru.App.Controls"
+             x:Class="Kopru.App.Views.ControllerView" x:DataType="vm:ControllerPageViewModel">
+  <Panel>
+  <ScrollViewer Classes="page">
+    <StackPanel Spacing="{StaticResource GapLarge}" Classes="page">
+      <!-- Header and tabs left; the controller's colour tile right, as tall as both together (it opens the look picker). One
+           row, so the tile only stretches to the left side's height and never adds to it while it is no taller. -->
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Gap}">
+        <StackPanel Spacing="{StaticResource GapLarge}">
+          <!-- Header: title, description and the controller picker -->
+          <Grid Classes="pageHeader">
+            <StackPanel Spacing="4">
+              <TextBlock Classes="h1" Text="{Binding Title}" />
+              <TextBlock Classes="body" Text="{Binding Intro}" />
+              <v:ControllerSelector DataContext="{Binding Test.Picker}" Margin="0,6,0,0" />
+            </StackPanel>
+          </Grid>
+
+          <!-- Test first (what the controller sends, fixed right beside it), then the output tests, the buttons, gyro and
+               sticks, and the Edge's paddles (only while an Edge is connected); the Test tab's reset at the line's right end -->
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource Gap}">
+            <ListBox Theme="{StaticResource Segmented}" ItemsSource="{Binding Tabs}" SelectedIndex="{Binding SelectedTab}" HorizontalAlignment="Left" MinWidth="420"
+                     VerticalAlignment="Center" Name="ControllerTabs">
+              <ListBox.Styles>
+                <!-- A tab that is not there now (Edge without an Edge) leaves no gap in the strip -->
+                <Style Selector="ListBoxItem" x:DataType="vm:TabOption">
+                  <Setter Property="IsVisible" Value="{Binding IsVisible}" />
+                  <Setter Property="ToolTip.Tip" Value="{Binding Tip}" />
+                </Style>
+              </ListBox.Styles>
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:TabOption">
+                  <!-- Regular, and semibold while selected: two labels with a fixed weight each, so the selected one is always measured
+                       bold (a label that only inherits the bold weight can keep its narrower size and lose its last letter) -->
+                  <Panel>
+                    <TextBlock Text="{Binding Name}" Foreground="{Binding $parent[ListBoxItem].Foreground}" FontWeight="Normal" TextWrapping="NoWrap"
+                               IsVisible="{Binding !$parent[ListBoxItem].IsSelected}" />
+                    <TextBlock Text="{Binding Name}" Foreground="{Binding $parent[ListBoxItem].Foreground}" FontWeight="SemiBold" TextWrapping="NoWrap"
+                               IsVisible="{Binding $parent[ListBoxItem].IsSelected}" />
+                  </Panel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <Button Grid.Column="1" Name="ResetButton" Theme="{StaticResource QuietButton}" Content="{Binding Tuning.ResetText}" Command="{Binding Tuning.ResetCommand}"
+                    IsVisible="{Binding IsTestTab}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0" />
+          </Grid>
+        </StackPanel>
+
+        <!-- The controller's colour tile (LookCard): it opens the look picker -->
+        <v:LookCard Grid.Column="1" Name="LookCardControl" DataContext="{Binding Look}" />
+      </Grid>
+
+      <Panel IsVisible="{Binding IsTestTab}">
+        <v:TesterView DataContext="{Binding Test}" />
+      </Panel>
+
+      <Panel IsVisible="{Binding IsOutputsTab}">
+        <StackPanel Spacing="{StaticResource GapLarge}">
+          <v:OutputTestsView DataContext="{Binding Test}" />
+          <!-- Cable: what the controller's cable does while it is in (talk to the controller over it, experimental; or
+               charge only). -->
+          <Border Classes="panel" Name="CablePanel">
+            <StackPanel Spacing="8">
+              <TextBlock Classes="h2" Text="{Binding CableGroupLabel}" Margin="0,0,0,6" />
+              <Grid Classes="settingRow" ColumnDefinitions="*,Auto" Name="CableModeRow" Background="Transparent" ToolTip.Tip="{Binding CableModeHint}">
+                <StackPanel Classes="text">
+                  <TextBlock Classes="label" Text="{Binding CableModeLabel}" />
+                  <TextBlock Classes="body" Text="{Binding CableModeShort, Converter={x:Static v:KeepLastWords.Instance}}" />
+                </StackPanel>
+                <ComboBox Grid.Column="1" Classes="control wide" Name="CableModePicker" ItemsSource="{Binding CableModes}" SelectedItem="{Binding SelectedCableMode}"
+                          HorizontalAlignment="Right"
+                          AutomationProperties.Name="{Binding CableModeLabel}" AutomationProperties.HelpText="{Binding CableModeHint}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:CableModeOption"><TextBlock Text="{Binding Name}" TextWrapping="NoWrap" /></DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </Grid>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Panel>
+
+      <Panel IsVisible="{Binding IsButtonsTab}">
+        <v:RemapView DataContext="{Binding Tuning.Remap}" />
+      </Panel>
+
+      <Panel IsVisible="{Binding IsGyroTab}">
+        <v:GyroSticksView DataContext="{Binding Tuning.Remap}" />
+      </Panel>
+
+      <Panel IsVisible="{Binding IsEdgeTab}">
+        <v:EdgeRemapView DataContext="{Binding Tuning.Remap}" />
+      </Panel>
+    </StackPanel>
+  </ScrollViewer>
+
+  <!-- The look picker over the page -->
+  <v:LookPicker Name="LookPickerLayer" DataContext="{Binding Look}" />
+  </Panel>
+</UserControl>

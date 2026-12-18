@@ -1,0 +1,1333 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Kopru.Core;
+using Kopru.Core.Audio;
+using Kopru.Core.Bridge;
+using Kopru.Core.Diagnostics;
+using Kopru.Core.Hid;
+using Kopru.Core.Hiding;
+using Kopru.Core.Virtual;
+using Microsoft.Win32;
+
+namespace PureSense;
+
+internal sealed record PureSettings(
+    bool SpeakerEnabled = true,
+    bool MicEnabled = false,
+    bool HapticsBoost150 = true,
+    bool NativeRumble = true,
+    Dictionary<string, string>? ControllerNames = null);
+
+internal static class Program
+{
+    [STAThread]
+    private static void Main()
+    {
+        using var singleInstance = new Mutex(true, @"Local\PureSense_SingleInstance", out bool createdNew);
+        if (!createdNew)
+        {
+            return;
+        }
+
+        ApplicationConfiguration.Initialize();
+        Application.Run(new PureTrayContext());
+    }
+}
+
+internal sealed class SlotMenuGroup
+{
+    public required ToolStripMenuItem Root { get; init; }
+    public required ToolStripMenuItem IdItem { get; init; }
+    public required ToolStripMenuItem PauseItem { get; init; }
+    public required ToolStripMenuItem RenameItem { get; init; }
+    public string? InstanceId { get; set; }
+    public string? DevicePath { get; set; }
+    public string? HardwareId { get; set; }
+    public string? DefaultName { get; set; }
+    public int SlotNumber { get; set; }
+}
+
+internal sealed class PureTrayContext : ApplicationContext
+{
+    private const string RunKeyPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
+    private const string RunValueName = "PureSense";
+
+    private static readonly LightSettings BaseLight = LightSettings.FromRgb(0x2F6BFF, 0.8, playerLeds: true);
+    private static readonly string SettingsPath = Path.Combine(AppPaths.DataDirectory, "puresense-settings.json");
+    private static readonly string LogPath = Path.Combine(AppPaths.DataDirectory, "puresense.log");
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private static readonly object LogLock = new();
+    private static readonly Regex MacHexRegex = new(@"(?:&|_)([0-9A-Fa-f]{12})(?:_|$)", RegexOptions.Compiled);
+
+    private readonly Control ui = new();
+    private readonly System.Windows.Forms.Timer uiTimer;
+    private readonly NotifyIcon trayIcon;
+    private readonly ContextMenuStrip menu;
+    private readonly ToolStripMenuItem headerItem;
+    private readonly SlotMenuGroup[] slotMenus = new SlotMenuGroup[BridgeManager.MaxControllers];
+    private readonly ToolStripMenuItem statusFallbackItem;
+    private readonly ToolStripMenuItem pauseItem;
+    private readonly ToolStripMenuItem speakerItem;
+    private readonly ToolStripMenuItem micItem;
+    private readonly ToolStripMenuItem startupItem;
+
+    private readonly Icon iconActive;
+    private readonly Icon iconWaiting;
+    private readonly Icon iconPaused;
+    private readonly Font menuFont = new("Segoe UI", 9.5f, FontStyle.Regular);
+    private readonly Font headerFont = new("Segoe UI", 9.5f, FontStyle.Bold);
+
+    private readonly BridgeManager manager;
+    private readonly DefaultAudioGuard? audioGuard;
+    private readonly HidHideControl hidHide;
+    private readonly HidingStateStore hidingStore;
+    private readonly SemaphoreSlim hidingGate = new(1, 1);
+    private readonly SemaphoreSlim opGate = new(1, 1);
+    private readonly ConcurrentDictionary<string, string> hardwareIdCache = new(StringComparer.OrdinalIgnoreCase);
+
+    private HidingSession? hidingSession;
+    private PureSettings settings;
+    private Dictionary<string, string> controllerNames;
+    private volatile bool micMuted = LoadSavedMicMuted();
+    private volatile bool paused;
+    private bool startupDelayDone;
+    private volatile bool exiting;
+    private volatile bool uiDirty = true;
+    private bool renameOpen;
+
+    public PureTrayContext()
+    {
+        _ = ui.Handle;
+        settings = LoadSettings();
+        controllerNames = new Dictionary<string, string>(
+            settings.ControllerNames ?? new Dictionary<string, string>(),
+            StringComparer.OrdinalIgnoreCase);
+        ControllerBridge.NativeHardwareRumble = true;
+
+        iconActive = CreateBadgeIcon(Color.FromArgb(46, 204, 113));
+        iconWaiting = CreateBadgeIcon(Color.FromArgb(52, 152, 219));
+        iconPaused = CreateBadgeIcon(Color.FromArgb(149, 165, 166));
+
+        hidHide = HidHideControl.CreateDefault();
+        hidingStore = HidingStateStore.CreateDefault();
+        audioGuard = DefaultAudioGuard.CreateDefault();
+        manager = BridgeManager.CreateDefault(BridgeHost.CreateDefault());
+
+        BridgeProfile profile = MakeProfile();
+        for (int slot = 1; slot <= BridgeManager.MaxControllers; slot++)
+        {
+            int s = slot;
+            BridgeHost host = manager.Host(s);
+            host.UsePad(VirtualPadType.DualSense);
+            host.PadAudio = audioGuard;
+            host.IdleMinutes = 0;
+            host.NoInputTimeout = TimeSpan.FromSeconds(60);
+            host.Shortcuts.Enabled = false;
+            host.Desktop.Active = false;
+            host.ApplyProfile(profile);
+            host.ApplyLight(BridgeManager.LightForSlot(BaseLight, s));
+            host.ApplySpeaker(MakeSpeakerSettings(settings.SpeakerEnabled));
+            host.ApplyMic(MakeMicSettings(settings.MicEnabled, micMuted));
+            host.ControllerOpened = OnControllerOpenedAsync;
+            host.MicButtonPressed += () => OnMicButtonPressed(s);
+            host.GameUseStarted += use => WriteLog($"P{s}: game started using {use.LogName()}");
+            host.StateChanged += st =>
+            {
+                WriteLog($"P{s}: state -> {st}");
+                if (st == BridgeState.WaitingForController && host.Status.LastError != BridgeError.None)
+                {
+                    WriteLog($"P{s}: reason -> {host.Status.LastError}: {host.Status.LastErrorDetail}");
+                }
+                uiDirty = true;
+            };
+            host.StatusUpdated += _ => uiDirty = true;
+        }
+        manager.ControllersChanged += () => uiDirty = true;
+
+        var renderer = new DarkMenuRenderer();
+        menu = new ContextMenuStrip
+        {
+            Renderer = renderer,
+            Font = menuFont,
+            ShowImageMargin = true,
+            ShowCheckMargin = false,
+            Padding = new Padding(6, 6, 6, 6),
+            DropShadowEnabled = true
+        };
+
+        headerItem = MakeItem("PureSense - Starting...", null, enabled: false);
+        headerItem.Font = headerFont;
+        menu.Items.Add(headerItem);
+
+        for (int i = 0; i < slotMenus.Length; i++)
+        {
+            int idx = i;
+            var root = MakeItem(string.Empty, null, enabled: true);
+            root.Visible = false;
+            root.DropDown.Renderer = renderer;
+            root.DropDown.Font = menuFont;
+            if (root.DropDown is ToolStripDropDownMenu ddm)
+            {
+                ddm.ShowImageMargin = false;
+                ddm.ShowCheckMargin = false;
+                ddm.Padding = new Padding(6, 8, 6, 6);
+            }
+
+            var idItem = MakeItem("ID: -", null, enabled: false);
+            var pauseSlotItem = MakeItem("Pause Controller", (_, _) => OnSlotPauseClicked(idx));
+            var renameSlotItem = MakeItem("Rename Controller...", (_, _) => OnSlotRenameClicked(idx));
+
+            root.DropDownItems.Add(idItem);
+            root.DropDownItems.Add(new ToolStripSeparator());
+            root.DropDownItems.Add(pauseSlotItem);
+            root.DropDownItems.Add(renameSlotItem);
+
+            slotMenus[i] = new SlotMenuGroup
+            {
+                Root = root,
+                IdItem = idItem,
+                PauseItem = pauseSlotItem,
+                RenameItem = renameSlotItem
+            };
+            menu.Items.Add(root);
+        }
+
+        statusFallbackItem = MakeItem(string.Empty, null, enabled: false);
+        statusFallbackItem.Visible = false;
+        menu.Items.Add(statusFallbackItem);
+
+        menu.Items.Add(new ToolStripSeparator());
+
+        pauseItem = MakeItem("Pause All (Free Controllers)", (_, _) => _ = TogglePauseAsync());
+        speakerItem = MakeItem("Controller Speaker", (_, _) => ToggleSpeaker());
+        speakerItem.Checked = settings.SpeakerEnabled;
+        micItem = MakeItem("Controller Microphone", (_, _) => ToggleMic());
+        micItem.Checked = settings.MicEnabled;
+        startupItem = MakeItem("Start With Windows", (_, _) => ToggleStartWithWindows());
+        startupItem.Checked = IsStartWithWindows();
+        var logsItem = MakeItem("Open Log Folder", (_, _) => OpenLogFolder());
+        var exitItem = MakeItem("Exit", (_, _) => _ = ShutdownAsync(fromSessionEnding: false));
+
+        menu.Items.Add(pauseItem);
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(speakerItem);
+        menu.Items.Add(micItem);
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(startupItem);
+        menu.Items.Add(logsItem);
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(exitItem);
+        menu.Opening += (_, _) => RefreshUi();
+
+        trayIcon = new NotifyIcon
+        {
+            Icon = iconWaiting,
+            Text = "PureSense - Starting...",
+            ContextMenuStrip = menu,
+            Visible = true
+        };
+
+        uiTimer = new System.Windows.Forms.Timer { Interval = 500 };
+        uiTimer.Tick += (_, _) =>
+        {
+            if (uiDirty && !exiting && !menu.Visible)
+            {
+                RefreshUi();
+            }
+        };
+        uiTimer.Start();
+
+        SystemEvents.SessionEnding += OnSessionEnding;
+        _ = StartupAsync();
+    }
+
+    private ToolStripMenuItem MakeItem(string text, EventHandler? onClick, bool enabled = true) =>
+        new(text, null, onClick)
+        {
+            Enabled = enabled,
+            Padding = new Padding(4, 5, 16, 5),
+            Font = menuFont
+        };
+
+    private static BridgeProfile MakeProfile() => new(
+        GameHapticsLevel: 1.0,
+        RumbleLevel: 1.0,
+        Feel: RumbleFeel.Punchy,
+        TriggerIntensity: 1.0,
+        LightFromGame: true,
+        FallbackTrigger: null,
+        GameSession: 0,
+        TriggerRumble: TriggerRumbleFeel.Off,
+        XboxTriggerRumbleOn: false);
+
+    private static SpeakerSettings MakeSpeakerSettings(bool enabled) =>
+        new(Enabled: enabled, SpeakerVolume: 1.0, HeadphoneVolume: 1.0);
+
+    private static MicSettings MakeMicSettings(bool enabled, bool muted) =>
+        new(Enabled: enabled, Gain: 1.0, NoiseGate: true, Muted: muted, Button: enabled);
+
+    private static bool LoadSavedMicMuted()
+    {
+        try
+        {
+            string p = Path.Combine(AppPaths.DataDirectory, "puresense-mic-muted.txt");
+            return File.Exists(p) && File.ReadAllText(p).Trim() == "1";
+        }
+        catch { return false; }
+    }
+
+    private static void SaveMicMuted(bool muted)
+    {
+        try
+        {
+            Directory.CreateDirectory(AppPaths.DataDirectory);
+            File.WriteAllText(Path.Combine(AppPaths.DataDirectory, "puresense-mic-muted.txt"), muted ? "1" : "0");
+        }
+        catch { }
+    }
+
+    private string ResolveHardwareId(ControllerSlot c)
+    {
+        return hardwareIdCache.GetOrAdd(c.Id, id =>
+        {
+            try
+            {
+                string? parent = DeviceInstance.KnownParent(id) ?? DeviceInstance.Parent(id);
+                if (!string.IsNullOrEmpty(parent))
+                {
+                    Match m = MacHexRegex.Match(parent);
+                    if (m.Success)
+                    {
+                        string hex = m.Groups[1].Value.ToUpperInvariant();
+                        return $"{hex[0..2]}:{hex[2..4]}:{hex[4..6]}:{hex[6..8]}:{hex[8..10]}:{hex[10..12]}";
+                    }
+                }
+            }
+            catch { }
+
+            int slash = id.LastIndexOf('\\');
+            string tail = slash >= 0 && slash + 1 < id.Length ? id[(slash + 1)..] : id;
+            return tail.ToUpperInvariant();
+        });
+    }
+
+    private static string ShortTag(string hwId)
+    {
+        string clean = hwId.Replace(":", string.Empty);
+        return clean.Length >= 4 ? clean[^4..] : clean;
+    }
+
+    private string GetDisplayName(ControllerSlot c, string hwId)
+    {
+        if (controllerNames.TryGetValue(hwId, out string? custom) && !string.IsNullOrWhiteSpace(custom))
+        {
+            return custom.Trim();
+        }
+        if (controllerNames.TryGetValue(c.Id, out string? byInstance) && !string.IsNullOrWhiteSpace(byInstance))
+        {
+            return byInstance.Trim();
+        }
+        string model = c.Device.IsEdge ? "DualSense Edge" : "DualSense";
+        return $"{model} [{ShortTag(hwId)}]";
+    }
+
+    private void OnSlotPauseClicked(int index)
+    {
+        if (exiting || paused || index < 0 || index >= slotMenus.Length)
+        {
+            return;
+        }
+        SlotMenuGroup g = slotMenus[index];
+        if (string.IsNullOrEmpty(g.InstanceId))
+        {
+            return;
+        }
+        _ = ToggleControllerPauseAsync(g.InstanceId, g.DevicePath, g.HardwareId ?? g.InstanceId, g.SlotNumber);
+    }
+
+    private async Task ToggleControllerPauseAsync(string instanceId, string? devicePath, string hwId, int slotNumber)
+    {
+        if (exiting)
+        {
+            return;
+        }
+        await opGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (paused || exiting)
+            {
+                return;
+            }
+            bool nowPaused = !manager.IsControllerPaused(instanceId);
+            WriteLog($"P{slotNumber} ({hwId}): {(nowPaused ? "pausing (freeing controller)" : "resuming")}");
+            await manager.SetControllerPausedAsync(instanceId, nowPaused).ConfigureAwait(false);
+
+            if (nowPaused && hidHide.IsInstalled)
+            {
+                var toUnhide = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                if (!string.IsNullOrEmpty(instanceId)) toUnhide.Add(instanceId);
+                if (!string.IsNullOrEmpty(devicePath))
+                {
+                    string? resolved = DeviceInstance.FromInterfacePath(devicePath) ?? DeviceInstance.FromInterfacePathText(devicePath);
+                    if (!string.IsNullOrEmpty(resolved)) toUnhide.Add(resolved);
+                }
+                if (toUnhide.Count > 0)
+                {
+                    await hidingGate.WaitAsync().ConfigureAwait(false);
+                    try
+                    {
+                        if (hidingSession != null)
+                        {
+                            await hidingSession.RemoveDevicesAsync(toUnhide, "controller paused").ConfigureAwait(false);
+                        }
+                    }
+                    catch (HidHideException e)
+                    {
+                        WriteLog($"P{slotNumber}: HidHide unhide warning: {e.Message}");
+                    }
+                    finally
+                    {
+                        hidingGate.Release();
+                    }
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            WriteLog($"P{slotNumber}: individual pause/resume error: {e.Message}");
+        }
+        finally
+        {
+            uiDirty = true;
+            opGate.Release();
+        }
+    }
+
+    private void OnSlotRenameClicked(int index)
+    {
+        if (exiting || renameOpen || index < 0 || index >= slotMenus.Length)
+        {
+            return;
+        }
+        SlotMenuGroup g = slotMenus[index];
+        if (string.IsNullOrEmpty(g.HardwareId))
+        {
+            return;
+        }
+        string hwId = g.HardwareId;
+        string defaultName = g.DefaultName ?? "DualSense";
+        int slotNum = g.SlotNumber;
+        controllerNames.TryGetValue(hwId, out string? currentName);
+
+        menu.Close();
+        OnUi(() =>
+        {
+            if (renameOpen || exiting) return;
+            renameOpen = true;
+            try
+            {
+                using var dlg = new RenameControllerDialog(slotNum, hwId, currentName ?? string.Empty, defaultName);
+                if (dlg.ShowDialog() == DialogResult.OK)
+                {
+                    string next = dlg.EnteredName.Trim();
+                    if (string.IsNullOrEmpty(next))
+                    {
+                        controllerNames.Remove(hwId);
+                        WriteLog($"P{slotNum} ({hwId}): name reset to default");
+                    }
+                    else
+                    {
+                        controllerNames[hwId] = next;
+                        WriteLog($"P{slotNum} ({hwId}): renamed -> {next}");
+                    }
+                    settings = settings with { ControllerNames = new Dictionary<string, string>(controllerNames, StringComparer.OrdinalIgnoreCase) };
+                    SaveSettings(settings);
+                    uiDirty = true;
+                    RefreshUi();
+                }
+            }
+            finally
+            {
+                renameOpen = false;
+            }
+        });
+    }
+
+    private void OnMicButtonPressed(int slot)
+    {
+        if (!settings.MicEnabled)
+        {
+            return;
+        }
+        micMuted = !micMuted;
+        SaveMicMuted(micMuted);
+        WriteLog($"P{slot}: mic button pressed -> muted={micMuted}");
+        MicSettings m = MakeMicSettings(settings.MicEnabled, micMuted);
+        _ = Task.Run(() =>
+        {
+            foreach (BridgeHost host in manager.Hosts)
+            {
+                host.ApplyMic(m);
+            }
+        });
+        uiDirty = true;
+    }
+
+    private async Task StartupAsync()
+    {
+        await opGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            WriteLog($"starting (speaker={settings.SpeakerEnabled}, mic={settings.MicEnabled})");
+            try
+            {
+                await manager.CleanupStaleAsync().ConfigureAwait(false);
+            }
+            catch (Exception e)
+            {
+                WriteLog($"stale cleanup failed: {e.Message}");
+            }
+
+            if (hidHide.IsInstalled)
+            {
+                try
+                {
+                    await HidingSession.RecoverAsync(hidHide, hidingStore, HidingStateStore.LegacyPaths()).ConfigureAwait(false);
+                    await EarlyAppRegistration.EnsureAppAllowedAsync(hidHide, hidingStore).ConfigureAwait(false);
+                }
+                catch (HidHideException e)
+                {
+                    WriteLog($"HidHide startup warning: {e.Message}");
+                }
+            }
+
+            await StartBridgeCoreAsync().ConfigureAwait(false);
+            manager.StartWatching(TimeSpan.FromSeconds(2));
+        }
+        catch (Exception e)
+        {
+            WriteLog($"startup error: {e}");
+        }
+        finally
+        {
+            uiDirty = true;
+            opGate.Release();
+        }
+    }
+
+    private async Task StartBridgeCoreAsync()
+    {
+        if (hidHide.IsInstalled)
+        {
+            await hidingGate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                hidingSession ??= await HidingSession.StartAsync(hidHide, hidingStore, []).ConfigureAwait(false);
+            }
+            catch (HidHideException e)
+            {
+                WriteLog($"HidHide start warning: {e.Message}");
+            }
+            finally
+            {
+                hidingGate.Release();
+            }
+        }
+
+        paused = false;
+        if (!startupDelayDone && Array.Exists(Environment.GetCommandLineArgs(), a => string.Equals(a, "--startup", StringComparison.OrdinalIgnoreCase)))
+        {
+            startupDelayDone = true;
+            WriteLog("windows startup -> waiting 3.5s for USB/IP & Bluetooth");
+            await Task.Delay(3500).ConfigureAwait(false);
+        }
+        await manager.StartAsync().ConfigureAwait(false);
+    }
+
+    private async Task StopBridgeCoreAsync(string reason)
+    {
+        paused = true;
+        await manager.StopAsync(reason).ConfigureAwait(false);
+
+        if (hidHide.IsInstalled)
+        {
+            await hidingGate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                HidingSession? session = hidingSession;
+                hidingSession = null;
+                if (session != null)
+                {
+                    await session.DisposeAsync().ConfigureAwait(false);
+                }
+            }
+            catch (HidHideException e)
+            {
+                WriteLog($"HidHide restore warning: {e.Message}");
+            }
+            finally
+            {
+                hidingGate.Release();
+            }
+        }
+    }
+
+    private async Task OnControllerOpenedAsync(HidDevice device, CancellationToken cancel)
+    {
+        if (!hidHide.IsInstalled)
+        {
+            return;
+        }
+        string? id = DeviceInstance.FromInterfacePath(device.Path);
+        if (id == null)
+        {
+            return;
+        }
+        await hidingGate.WaitAsync(cancel).ConfigureAwait(false);
+        try
+        {
+            if (paused || exiting || manager.IsControllerPaused(id))
+            {
+                return;
+            }
+            if (hidingSession == null)
+            {
+                hidingSession = await HidingSession.StartAsync(hidHide, hidingStore, [id], cancellationToken: cancel).ConfigureAwait(false);
+            }
+            else
+            {
+                await hidingSession.AddDevicesAsync([id], cancel).ConfigureAwait(false);
+            }
+        }
+        catch (Exception e) when (e is HidHideException or ArgumentException)
+        {
+            WriteLog($"hide failed for {id}: {e.Message}");
+        }
+        finally
+        {
+            hidingGate.Release();
+        }
+    }
+
+    private async Task TogglePauseAsync()
+    {
+        if (exiting)
+        {
+            return;
+        }
+        await opGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (paused)
+            {
+                WriteLog("resuming bridge");
+                await StartBridgeCoreAsync().ConfigureAwait(false);
+            }
+            else
+            {
+                WriteLog("pausing bridge");
+                await StopBridgeCoreAsync("paused from tray").ConfigureAwait(false);
+            }
+        }
+        catch (Exception e)
+        {
+            WriteLog($"pause/resume error: {e.Message}");
+        }
+        finally
+        {
+            uiDirty = true;
+            opGate.Release();
+        }
+    }
+
+    private void ToggleSpeaker()
+    {
+        settings = settings with { SpeakerEnabled = !settings.SpeakerEnabled };
+        speakerItem.Checked = settings.SpeakerEnabled;
+        SaveSettings(settings);
+        WriteLog($"speaker -> {settings.SpeakerEnabled}");
+        SpeakerSettings s = MakeSpeakerSettings(settings.SpeakerEnabled);
+        _ = Task.Run(() =>
+        {
+            foreach (BridgeHost host in manager.Hosts)
+            {
+                host.ApplySpeaker(s);
+            }
+        });
+    }
+
+    private void ToggleMic()
+    {
+        settings = settings with { MicEnabled = !settings.MicEnabled };
+        if (settings.MicEnabled)
+        {
+            micMuted = false;
+            SaveMicMuted(false);
+        }
+        micItem.Checked = settings.MicEnabled;
+        SaveSettings(settings);
+        WriteLog($"mic -> {settings.MicEnabled} (muted={micMuted})");
+        MicSettings m = MakeMicSettings(settings.MicEnabled, micMuted);
+        _ = Task.Run(() =>
+        {
+            foreach (BridgeHost host in manager.Hosts)
+            {
+                host.ApplyMic(m);
+            }
+        });
+        uiDirty = true;
+    }
+
+
+    private void RefreshUi()
+    {
+        if (exiting || ui.IsDisposed)
+        {
+            return;
+        }
+        uiDirty = false;
+
+        micItem.Text = settings.MicEnabled && micMuted ? "Controller Microphone (Muted)" : "Controller Microphone";
+
+        IReadOnlyList<ControllerSlot> slots = manager.Controllers;
+        int runningCount = 0;
+        int individualPausedCount = 0;
+
+        for (int i = 0; i < slotMenus.Length; i++)
+        {
+            slotMenus[i].Root.Visible = false;
+            slotMenus[i].InstanceId = null;
+        }
+        statusFallbackItem.Visible = false;
+
+        for (int i = 0; i < slots.Count && i < slotMenus.Length; i++)
+        {
+            ControllerSlot c = slots[i];
+            BridgeStatus st = c.Host.Status;
+            bool slotPaused = manager.IsControllerPaused(c.Id);
+            if (!paused && !slotPaused && st.State == BridgeState.Running)
+            {
+                runningCount++;
+            }
+            if (slotPaused)
+            {
+                individualPausedCount++;
+            }
+
+            string hwId = ResolveHardwareId(c);
+            string displayName = GetDisplayName(c, hwId);
+            string defaultName = $"{(c.Device.IsEdge ? "DualSense Edge" : "DualSense")} [{ShortTag(hwId)}]";
+
+            string stateText = paused || slotPaused ? "Paused" : st.State switch
+            {
+                BridgeState.Running => "Connected",
+                BridgeState.Connecting => "Connecting...",
+                BridgeState.WaitingForController => "Waiting...",
+                BridgeState.Error => $"Error ({st.LastError})",
+                _ => "Stopped"
+            };
+            string batText = paused || slotPaused ? string.Empty : FormatBattery(st.Battery);
+
+            SlotMenuGroup g = slotMenus[i];
+            g.InstanceId = c.Id;
+            g.DevicePath = c.Device.Path;
+            g.HardwareId = hwId;
+            g.DefaultName = defaultName;
+            g.SlotNumber = c.Slot;
+            g.Root.Text = $"P{c.Slot}: {displayName} - {stateText}{batText}";
+            g.Root.Tag = slotPaused || paused ? "slot-paused" : (st.State == BridgeState.Running ? "slot-connected" : "slot-waiting");
+            g.Root.Visible = true;
+            g.IdItem.Text = $"ID: {hwId}";
+            g.PauseItem.Enabled = !paused;
+            g.PauseItem.Text = paused ? "Global Pause Active" : (slotPaused ? "Resume Controller" : "Pause Controller");
+        }
+
+        if (paused)
+        {
+            headerItem.Text = "PureSense - Paused (Controllers Free)";
+            pauseItem.Text = "Resume All";
+            trayIcon.Icon = iconPaused;
+            trayIcon.Text = "PureSense - Paused";
+        }
+        else if (runningCount > 0)
+        {
+            string baseSuffix = runningCount == 1 ? "1 DualSense active" : $"{runningCount} DualSense active";
+            string suffix = individualPausedCount > 0 ? $"{baseSuffix} ({individualPausedCount} paused)" : baseSuffix;
+            headerItem.Text = $"PureSense - {suffix}";
+            pauseItem.Text = "Pause All (Free Controllers)";
+            trayIcon.Icon = iconActive;
+            trayIcon.Text = TruncateTooltip($"PureSense - {suffix}");
+        }
+        else if (slots.Count > 0 && individualPausedCount == slots.Count)
+        {
+            headerItem.Text = "PureSense - All Controllers Paused";
+            pauseItem.Text = "Pause All (Free Controllers)";
+            trayIcon.Icon = iconPaused;
+            trayIcon.Text = "PureSense - All Controllers Paused";
+        }
+        else
+        {
+            BridgeStatus primaryStatus = manager.Primary.Status;
+            if (primaryStatus.LastError != BridgeError.None && slots.Count == 0)
+            {
+                statusFallbackItem.Text = $"Status: {primaryStatus.LastError}";
+                statusFallbackItem.Visible = true;
+            }
+            headerItem.Text = "PureSense - Waiting for controller...";
+            pauseItem.Text = "Pause All (Free Controllers)";
+            trayIcon.Icon = iconWaiting;
+            trayIcon.Text = "PureSense - Waiting for DualSense";
+        }
+    }
+
+    private static string FormatBattery(BatteryStatus? battery)
+    {
+        if (battery is not { } b)
+        {
+            return string.Empty;
+        }
+        bool charging = b.State == ChargeState.Charging;
+        if (b.LevelKnown)
+        {
+            return charging ? $" (Charging {b.Percent}%)" : $" ({b.Percent}%)";
+        }
+        return charging ? " (Charging)" : string.Empty;
+    }
+
+    private static string TruncateTooltip(string text) =>
+        text.Length <= 63 ? text : text[..63];
+
+    private void OnSessionEnding(object? sender, SessionEndingEventArgs e)
+    {
+        if (exiting) return;
+        try
+        {
+            ShutdownAsync(fromSessionEnding: true).Wait(TimeSpan.FromSeconds(4));
+        }
+        catch { }
+    }
+
+    private async Task ShutdownAsync(bool fromSessionEnding)
+    {
+        if (exiting) return;
+        exiting = true;
+        SystemEvents.SessionEnding -= OnSessionEnding;
+
+        OnUi(() =>
+        {
+            uiTimer.Stop();
+            trayIcon.Visible = false;
+        });
+
+        try { await opGate.WaitAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false); } catch { }
+
+        try
+        {
+            WriteLog("exiting");
+            await manager.DisposeAsync().ConfigureAwait(false);
+
+            if (hidHide.IsInstalled)
+            {
+                await hidingGate.WaitAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+                try
+                {
+                    HidingSession? session = hidingSession;
+                    hidingSession = null;
+                    if (session != null)
+                    {
+                        await session.DisposeAsync().ConfigureAwait(false);
+                    }
+                    await EarlyAppRegistration.ReleaseAsync(hidHide, hidingStore).ConfigureAwait(false);
+                }
+                catch (HidHideException e)
+                {
+                    WriteLog($"HidHide exit warning: {e.Message}");
+                }
+                finally
+                {
+                    hidingGate.Release();
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            WriteLog($"exit error: {e.Message}");
+        }
+
+        if (!fromSessionEnding)
+        {
+            OnUi(() =>
+            {
+                trayIcon.Dispose();
+                menu.Dispose();
+                uiTimer.Dispose();
+                iconActive.Dispose();
+                iconWaiting.Dispose();
+                iconPaused.Dispose();
+                menuFont.Dispose();
+                headerFont.Dispose();
+                ui.Dispose();
+                ExitThread();
+            });
+        }
+    }
+
+    private void OnUi(Action action)
+    {
+        if (ui.IsDisposed) return;
+        if (ui.InvokeRequired) ui.BeginInvoke(action);
+        else action();
+    }
+
+    private static void WriteLog(string message)
+    {
+        AppLog.Write("puresense: " + message);
+        try
+        {
+            lock (LogLock)
+            {
+                Directory.CreateDirectory(AppPaths.DataDirectory);
+                File.AppendAllText(LogPath, $"{DateTime.Now:HH:mm:ss.fff} {message}{Environment.NewLine}");
+            }
+        }
+        catch { }
+    }
+
+    private static PureSettings LoadSettings()
+    {
+        try
+        {
+            if (File.Exists(SettingsPath))
+            {
+                return JsonSerializer.Deserialize<PureSettings>(File.ReadAllText(SettingsPath)) ?? new PureSettings();
+            }
+        }
+        catch { }
+        return new PureSettings();
+    }
+
+    private static void SaveSettings(PureSettings value)
+    {
+        try
+        {
+            Directory.CreateDirectory(AppPaths.DataDirectory);
+            File.WriteAllText(SettingsPath, JsonSerializer.Serialize(value, JsonOptions));
+        }
+        catch { }
+    }
+
+    private static string StartupShortcutPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.Startup),
+        "PureSense.lnk");
+
+    private static bool IsStartWithWindows() => File.Exists(StartupShortcutPath);
+
+    private static void CreateStartupShortcut(string exePath)
+    {
+        Type? shellType = Type.GetTypeFromProgID("WScript.Shell");
+        if (shellType == null) throw new InvalidOperationException("WScript.Shell unavailable");
+        object? shell = Activator.CreateInstance(shellType);
+        if (shell == null) throw new InvalidOperationException("Could not create WScript.Shell");
+        object? shortcut = shellType.InvokeMember("CreateShortcut",
+            System.Reflection.BindingFlags.InvokeMethod, null, shell, new object[] { StartupShortcutPath });
+        if (shortcut == null) throw new InvalidOperationException("Could not create shortcut");
+        Type scType = shortcut.GetType();
+        scType.InvokeMember("TargetPath", System.Reflection.BindingFlags.SetProperty, null, shortcut, new object[] { exePath });
+        scType.InvokeMember("Arguments", System.Reflection.BindingFlags.SetProperty, null, shortcut, new object[] { "--startup" });
+        scType.InvokeMember("WorkingDirectory", System.Reflection.BindingFlags.SetProperty, null, shortcut, new object[] { Path.GetDirectoryName(exePath) ?? string.Empty });
+        scType.InvokeMember("IconLocation", System.Reflection.BindingFlags.SetProperty, null, shortcut, new object[] { exePath });
+        scType.InvokeMember("Description", System.Reflection.BindingFlags.SetProperty, null, shortcut, new object[] { "PureSense" });
+        scType.InvokeMember("Save", System.Reflection.BindingFlags.InvokeMethod, null, shortcut, null);
+        Marshal.FinalReleaseComObject(shortcut);
+        Marshal.FinalReleaseComObject(shell);
+    }
+
+    private void ToggleStartWithWindows()
+    {
+        try
+        {
+            try
+            {
+                using RegistryKey? legacy = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: true);
+                legacy?.DeleteValue(RunValueName, throwOnMissingValue: false);
+            }
+            catch { }
+
+            if (IsStartWithWindows())
+            {
+                File.Delete(StartupShortcutPath);
+                startupItem.Checked = false;
+                WriteLog("startup shortcut -> False");
+            }
+            else if (Environment.ProcessPath is { Length: > 0 } exe)
+            {
+                CreateStartupShortcut(exe);
+                startupItem.Checked = IsStartWithWindows();
+                WriteLog($"startup shortcut -> {startupItem.Checked}");
+            }
+        }
+        catch (Exception e)
+        {
+            WriteLog($"startup toggle failed: {e.Message}");
+        }
+    }
+
+    private static void OpenLogFolder()
+    {
+        try
+        {
+            Directory.CreateDirectory(AppPaths.DataDirectory);
+            Process.Start(new ProcessStartInfo("explorer.exe", AppPaths.DataDirectory) { UseShellExecute = true });
+        }
+        catch { }
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool DestroyIcon(IntPtr hIcon);
+
+    private static Icon CreateBadgeIcon(Color fill)
+    {
+        using var bmp = new Bitmap(32, 32);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.Clear(Color.Transparent);
+            Icon? appIcon = null;
+            try
+            {
+                string? exe = Environment.ProcessPath;
+                if (!string.IsNullOrEmpty(exe)) appIcon = Icon.ExtractAssociatedIcon(exe);
+            }
+            catch { }
+            if (appIcon != null)
+            {
+                using (appIcon)
+                using (var src = appIcon.ToBitmap())
+                {
+                    g.DrawImage(src, 0, 0, 32, 32);
+                }
+            }
+            else
+            {
+                using var bg = new SolidBrush(Color.FromArgb(18, 25, 44));
+                g.FillEllipse(bg, 2, 2, 28, 28);
+            }
+            using var ring = new SolidBrush(Color.FromArgb(245, 11, 15, 25));
+            g.FillEllipse(ring, 18, 18, 13, 13);
+            using var dot = new SolidBrush(fill);
+            g.FillEllipse(dot, 20, 20, 9, 9);
+        }
+        IntPtr hIcon = bmp.GetHicon();
+        try { return (Icon)Icon.FromHandle(hIcon).Clone(); }
+        finally { DestroyIcon(hIcon); }
+    }
+}
+
+internal sealed class RenameControllerDialog : Form
+{
+    private readonly TextBox inputBox;
+
+    public string EnteredName => inputBox.Text;
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+    public RenameControllerDialog(int slot, string hardwareId, string currentName, string defaultName)
+    {
+        Text = $"Rename Controller (P{slot})";
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        MaximizeBox = false;
+        MinimizeBox = false;
+        StartPosition = FormStartPosition.CenterScreen;
+        TopMost = true;
+        ClientSize = new Size(376, 168);
+        BackColor = Color.FromArgb(15, 20, 34);
+        ForeColor = Color.FromArgb(236, 242, 252);
+        Font = new Font("Segoe UI", 9.5f, FontStyle.Regular);
+
+        try
+        {
+            string? exe = Environment.ProcessPath;
+            if (!string.IsNullOrEmpty(exe)) Icon = Icon.ExtractAssociatedIcon(exe);
+        }
+        catch { }
+
+        HandleCreated += (_, _) =>
+        {
+            try
+            {
+                int dark = 1;
+                DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
+            }
+            catch { }
+        };
+
+        var idLabel = new Label
+        {
+            Text = $"Hardware ID: {hardwareId}",
+            Location = new Point(18, 16),
+            Size = new Size(340, 20),
+            ForeColor = Color.FromArgb(103, 232, 249),
+            Font = new Font("Segoe UI", 9f, FontStyle.Bold)
+        };
+
+        var hintLabel = new Label
+        {
+            Text = $"Custom name (leave blank for {defaultName}):",
+            Location = new Point(18, 40),
+            Size = new Size(340, 20),
+            ForeColor = Color.FromArgb(148, 163, 184)
+        };
+
+        inputBox = new TextBox
+        {
+            Text = currentName,
+            MaxLength = 32,
+            Location = new Point(18, 66),
+            Size = new Size(340, 28),
+            BackColor = Color.FromArgb(24, 34, 58),
+            ForeColor = Color.White,
+            BorderStyle = BorderStyle.FixedSingle,
+            Font = new Font("Segoe UI", 10f, FontStyle.Regular)
+        };
+
+        var resetBtn = MakeButton("Reset", new Point(18, 114), new Size(88, 34), Color.FromArgb(30, 41, 66), Color.FromArgb(203, 213, 225));
+        resetBtn.Click += (_, _) =>
+        {
+            inputBox.Text = string.Empty;
+            DialogResult = DialogResult.OK;
+            Close();
+        };
+
+        var cancelBtn = MakeButton("Cancel", new Point(172, 114), new Size(88, 34), Color.FromArgb(30, 41, 66), Color.FromArgb(203, 213, 225));
+        cancelBtn.DialogResult = DialogResult.Cancel;
+
+        var saveBtn = MakeButton("Save", new Point(268, 114), new Size(90, 34), Color.FromArgb(56, 189, 248), Color.FromArgb(11, 15, 25));
+        saveBtn.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+        saveBtn.DialogResult = DialogResult.OK;
+
+        Controls.AddRange(new Control[] { idLabel, hintLabel, inputBox, resetBtn, cancelBtn, saveBtn });
+        AcceptButton = saveBtn;
+        CancelButton = cancelBtn;
+        Shown += (_, _) => { inputBox.Focus(); inputBox.SelectAll(); };
+    }
+
+    private static Button MakeButton(string text, Point loc, Size size, Color bg, Color fg)
+    {
+        var btn = new Button
+        {
+            Text = text,
+            Location = loc,
+            Size = size,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = bg,
+            ForeColor = fg,
+            Cursor = Cursors.Hand
+        };
+        btn.FlatAppearance.BorderSize = 1;
+        btn.FlatAppearance.BorderColor = Color.FromArgb(51, 65, 95);
+        return btn;
+    }
+}
+
+internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
+{
+    private static readonly Color BgCanvas = Color.FromArgb(15, 20, 34);
+    private static readonly Color HoverFill = Color.FromArgb(28, 39, 66);
+    private static readonly Color HoverBorder = Color.FromArgb(95, 56, 189, 248);
+    private static readonly Color ExitHoverFill = Color.FromArgb(52, 24, 34);
+    private static readonly Color ExitHoverBorder = Color.FromArgb(110, 248, 113, 113);
+    private static readonly Color DividerColor = Color.FromArgb(32, 44, 72);
+    private static readonly Color CyanAccent = Color.FromArgb(56, 189, 248);
+    private static readonly Color VioletAccent = Color.FromArgb(129, 140, 248);
+    private static readonly Color TextPrimary = Color.FromArgb(236, 242, 252);
+    private static readonly Color TextMuted = Color.FromArgb(148, 163, 184);
+    private static readonly Color TextConnected = Color.FromArgb(103, 232, 249);
+    private static readonly Color TextPaused = Color.FromArgb(251, 191, 36);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+    public DarkMenuRenderer() : base(new FrostedColorTable())
+    {
+        RoundedEdges = false;
+    }
+
+    protected override void Initialize(ToolStrip toolStrip)
+    {
+        base.Initialize(toolStrip);
+        toolStrip.BackColor = BgCanvas;
+        toolStrip.ForeColor = TextPrimary;
+        toolStrip.Padding = new Padding(6, 10, 6, 7);
+        toolStrip.Font = new Font("Segoe UI", 9.5f, FontStyle.Regular);
+        toolStrip.HandleCreated += (_, _) => ApplyWin11Frame(toolStrip.Handle);
+        if (toolStrip is ToolStripDropDown dd)
+        {
+            dd.Opening += (_, _) => ApplyWin11Frame(dd.Handle);
+            dd.Opened += (_, _) => ApplyWin11Frame(dd.Handle);
+        }
+    }
+
+    private static void ApplyWin11Frame(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return;
+        try
+        {
+            int round = 2;
+            DwmSetWindowAttribute(hwnd, 33, ref round, sizeof(int));
+            int border = 0x00583828;
+            DwmSetWindowAttribute(hwnd, 34, ref border, sizeof(int));
+        }
+        catch { }
+    }
+
+    protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using var bg = new SolidBrush(BgCanvas);
+        g.FillRectangle(bg, e.AffectedBounds);
+
+        var bar = new Rectangle(0, 0, Math.Max(1, e.AffectedBounds.Width), 2);
+        using var grad = new LinearGradientBrush(bar, CyanAccent, VioletAccent, LinearGradientMode.Horizontal);
+        g.FillRectangle(grad, bar);
+    }
+
+    protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e) { }
+
+    protected override void OnRenderImageMargin(ToolStripRenderEventArgs e)
+    {
+        using var bg = new SolidBrush(BgCanvas);
+        e.Graphics.FillRectangle(bg, e.AffectedBounds);
+    }
+
+    protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
+    {
+        if (e.Item != null)
+        {
+            e.ArrowColor = e.Item.Selected ? CyanAccent : TextMuted;
+        }
+        base.OnRenderArrow(e);
+    }
+
+    protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+    {
+        if (!e.Item.Enabled || !e.Item.Selected) return;
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        var rect = new Rectangle(4, 1, e.Item.Width - 8, e.Item.Height - 2);
+        bool isExit = string.Equals(e.Item.Text, "Exit", StringComparison.OrdinalIgnoreCase);
+
+        using var path = RoundedRect(rect, 6);
+        using var fill = new SolidBrush(isExit ? ExitHoverFill : HoverFill);
+        using var pen = new Pen(isExit ? ExitHoverBorder : HoverBorder, 1f);
+        g.FillPath(fill, path);
+        g.DrawPath(pen, path);
+    }
+
+    protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        int size = 16;
+        int x = 10;
+        int y = (e.Item.Height - size) / 2;
+        var box = new Rectangle(x, y, size, size);
+
+        using var path = RoundedRect(box, 4);
+        using var grad = new LinearGradientBrush(box, CyanAccent, VioletAccent, LinearGradientMode.ForwardDiagonal);
+        g.FillPath(grad, path);
+
+        using var checkPen = new Pen(Color.FromArgb(12, 18, 30), 2.1f)
+        {
+            StartCap = LineCap.Round,
+            EndCap = LineCap.Round,
+            LineJoin = LineJoin.Round
+        };
+        g.DrawLines(checkPen, new[]
+        {
+            new PointF(x + 4.0f, y + 8.3f),
+            new PointF(x + 6.8f, y + 11.2f),
+            new PointF(x + 12.2f, y + 5.2f)
+        });
+    }
+
+    protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
+    {
+        int y = e.Item.Height / 2;
+        using var pen = new Pen(DividerColor, 1f);
+        e.Graphics.DrawLine(pen, 10, y, e.Item.Width - 10, y);
+    }
+
+    protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+    {
+        e.Graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+        string txt = e.Text ?? string.Empty;
+        string? tag = e.Item.Tag as string;
+
+        if (!e.Item.Enabled)
+        {
+            e.TextColor = txt.StartsWith("PureSense", StringComparison.OrdinalIgnoreCase)
+                ? Color.FromArgb(244, 248, 255)
+                : TextMuted;
+        }
+        else if (e.Item.Selected && string.Equals(txt, "Exit", StringComparison.OrdinalIgnoreCase))
+        {
+            e.TextColor = Color.FromArgb(252, 165, 165);
+        }
+        else if (e.Item.Selected)
+        {
+            e.TextColor = Color.White;
+        }
+        else if (tag == "slot-connected")
+        {
+            e.TextColor = TextConnected;
+        }
+        else if (tag == "slot-paused")
+        {
+            e.TextColor = TextPaused;
+        }
+        else if (tag == "slot-waiting")
+        {
+            e.TextColor = TextMuted;
+        }
+        else
+        {
+            e.TextColor = TextPrimary;
+        }
+        base.OnRenderItemText(e);
+    }
+
+    private static GraphicsPath RoundedRect(Rectangle r, int radius)
+    {
+        int d = radius * 2;
+        var p = new GraphicsPath();
+        p.AddArc(r.X, r.Y, d, d, 180, 90);
+        p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+        p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+        p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+        p.CloseFigure();
+        return p;
+    }
+
+    private sealed class FrostedColorTable : ProfessionalColorTable
+    {
+        public override Color ToolStripDropDownBackground => BgCanvas;
+        public override Color ImageMarginGradientBegin => BgCanvas;
+        public override Color ImageMarginGradientMiddle => BgCanvas;
+        public override Color ImageMarginGradientEnd => BgCanvas;
+        public override Color MenuBorder => Color.FromArgb(40, 56, 88);
+        public override Color MenuItemBorder => Color.Transparent;
+        public override Color MenuItemSelected => HoverFill;
+        public override Color MenuItemSelectedGradientBegin => HoverFill;
+        public override Color MenuItemSelectedGradientEnd => HoverFill;
+        public override Color SeparatorDark => DividerColor;
+        public override Color SeparatorLight => DividerColor;
+    }
+}

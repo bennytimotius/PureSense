@@ -1,0 +1,924 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:semi="https://irihi.tech/semi"
+             xmlns:vm="using:Kopru.App.ViewModels"
+             xmlns:views="using:Kopru.App.Views"
+             xmlns:c="using:Kopru.App.Controls"
+             x:Class="Kopru.App.App"
+             RequestedThemeVariant="Dark">
+
+  <!--
+    Design language: layered glass over graphite. The window uses the system acrylic backdrop when available
+    (opaque graphite otherwise). Every layer above it is a FLAT translucent white fill one tint step brighter than the
+    layer below (no large gradients: dark ones band), outlined by a 1 px hairline whose top edge catches a little more
+    light. Gradients appear only in those hairlines. No blur, noise, glows, halos or drop shadows.
+
+    Surface steps (white alpha over the backdrop):
+      L0 window backdrop   tint only           GlassTintBrush / BackdropBrush
+      L1 sidebar           #05                 SidebarBrush
+      L2 cards, panels     #0D (stage #10)     PanelBrush, StageBrush
+      L3 raised controls   #14 / hover #1E     QuietFillBrush, QuietFillHoverBrush (pressed #0E: sinks back)
+      L4 toasts            opaque graphite     ToastBrush (own window over any desktop or game: must stay legible)
+    Radius tokens: RadiusSmall 8 (inner rows, close buttons), RadiusControl 10 (buttons, inputs, nav rows),
+      RadiusCard 14 (cards, toasts), RadiusStage 16 (the controller stage); pills are fully round.
+    Spacing scale 4 / 8 / 12 / 16 / 20 / 24 / 32: CardPadding 20,18; PagePadding 32,28; GapSmall 8, Gap 12, GapLarge 16.
+    Type scale 24 display / 18 h1 / 14 h2 / 13 body, label / 12 caption, section.
+    One blue accent, used only for interactive and selected state.
+  -->
+  <Application.Resources>
+    <ResourceDictionary>
+      <!-- Radius, spacing and type tokens (see the header) -->
+      <CornerRadius x:Key="RadiusSmall">8</CornerRadius>
+      <CornerRadius x:Key="RadiusControl">10</CornerRadius>
+      <CornerRadius x:Key="RadiusCard">14</CornerRadius>
+      <CornerRadius x:Key="RadiusStage">16</CornerRadius>
+      <Thickness x:Key="CardPadding">20,18</Thickness>
+      <Thickness x:Key="PagePadding">32,28</Thickness>
+      <x:Double x:Key="GapSmall">8</x:Double>
+      <x:Double x:Key="Gap">12</x:Double>
+      <x:Double x:Key="GapLarge">16</x:Double>
+      <x:Double x:Key="FontDisplay">24</x:Double>
+      <x:Double x:Key="FontH1">18</x:Double>
+      <x:Double x:Key="FontH2">14</x:Double>
+      <x:Double x:Key="FontBody">13</x:Double>
+      <x:Double x:Key="FontCaption">12</x:Double>
+      <!--
+        Page layout rules (every page follows them):
+        - Column: a page's content sits in one centred column, at most PageMaxWidth wide (settings-like pages: forms, sliders,
+          rows) or PageMaxWidthWide (dashboards and lists). Use the "page" class (with "wide" for the wider column) on the page's
+          root panel instead of a MaxWidth/Margin of its own. The header (title, description, state, header buttons) lives in the
+          same column, so its right-hand items end on the cards' right edge.
+        - Height: cards size to their content and align to the top (Border.panel does this). A card is stretched to its row only
+          when it is deliberately marked "fill" and has something that grows with it (a list, a graph).
+        - Icons: row, tile and button icons use c:IconSlot (one 24-grid box, IconSize, one stroke weight), never a stretched Path.
+        - Setting rows: Grid.settingRow (label left, control right), at least SettingRowHeight high; the control column is
+          ControlWidth wide (sliders and wide pickers ControlWidthWide, dense cards ControlWidthCompact) and right-aligned, so
+          controls share one right edge within a card and across the cards of a page. The label and its caption go in a
+          StackPanel.text. Exceptions: a group of choice chips keeps its natural width (still right-aligned); in a narrow side
+          card (a preview beside the settings) a slider goes under its label at the card's full width.
+        - Type roles: a row's label is TextBlock.label at the regular weight on every page (no page makes it bold), its
+          explanation body or caption; a group's title above its rows is TextBlock.section; a card's own title h2 in a
+          StackPanel.cardHeader. Buttons never share a card's title line: they get a row of their own (a section title line
+          above a card may carry small Button.titleAction buttons).
+      -->
+      <x:Double x:Key="PageMaxWidth">1120</x:Double>
+      <x:Double x:Key="PageMaxWidthWide">1440</x:Double>
+      <x:Double x:Key="SettingRowHeight">52</x:Double>
+      <x:Double x:Key="ControlWidth">240</x:Double>
+      <x:Double x:Key="ControlWidthWide">320</x:Double>
+      <!-- Dense cards (Overview quick settings, two-column pickers): compact rows and controls -->
+      <x:Double x:Key="SettingRowHeightCompact">34</x:Double>
+      <x:Double x:Key="ControlWidthCompact">196</x:Double>
+      <!-- A picker with short choices (the language): leaves its row's text one line in a narrow Settings column -->
+      <x:Double x:Key="ControlWidthPicker">160</x:Double>
+      <!-- Control heights: every control in a row or card (pickers, text boxes, segmented choices, chips, buttons) is
+           ControlHeight high, Semi's default size, so pickers, buttons and choices beside each other line up on every page.
+           ControlHeightSmall: a small button on a title or caption line (Button.titleAction, Apply Now under a status line);
+           ControlHeightLarge: a page's main action in its header (Back To Game, Start). -->
+      <x:Double x:Key="ControlHeight">32</x:Double>
+      <x:Double x:Key="ControlHeightSmall">26</x:Double>
+      <x:Double x:Key="ControlHeightLarge">40</x:Double>
+      <!-- A segmented choice's option: the track's height less its 2 px padding above and below -->
+      <x:Double x:Key="SegmentItemHeight">28</x:Double>
+      <x:Double x:Key="IconSize">20</x:Double>
+      <x:Double x:Key="IconSizeSmall">16</x:Double>
+
+      <!-- Surfaces, darkest to lightest -->
+      <Color x:Key="K.Bg0">#141619</Color>
+      <Color x:Key="K.Bg1">#1A1C20</Color>
+      <Color x:Key="K.Surface">#1F2125</Color>
+      <Color x:Key="K.Surface2">#272A2F</Color>
+      <Color x:Key="K.Surface3">#30333A</Color>
+      <Color x:Key="K.Accent">#3B82F6</Color>
+      <SolidColorBrush x:Key="Bg0Brush" Color="{StaticResource K.Bg0}" />
+      <SolidColorBrush x:Key="Bg1Brush" Color="{StaticResource K.Bg1}" />
+      <SolidColorBrush x:Key="SurfaceBrush" Color="{StaticResource K.Surface}" />
+      <SolidColorBrush x:Key="Surface2Brush" Color="{StaticResource K.Surface2}" />
+      <SolidColorBrush x:Key="Surface3Brush" Color="{StaticResource K.Surface3}" />
+      <SolidColorBrush x:Key="HairlineBrush" Color="#14FFFFFF" />
+      <SolidColorBrush x:Key="BorderBrush" Color="#22FFFFFF" />
+      <!-- Text: three steps, all at least 4.5:1 on the lightest translucent layer over the dark tint -->
+      <SolidColorBrush x:Key="TextBrush" Color="#E8EAED" />
+      <SolidColorBrush x:Key="TextSecondaryBrush" Color="#AAAFB7" />
+      <SolidColorBrush x:Key="MutedBrush" Color="#8A909A" />
+      <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource K.Accent}" />
+      <SolidColorBrush x:Key="AccentHoverBrush" Color="#5592F7" />
+      <SolidColorBrush x:Key="AccentPressedBrush" Color="#2F6FD8" />
+      <!-- Light accent tint for selected chips and rows (with an accent hairline) -->
+      <SolidColorBrush x:Key="AccentTintBrush" Color="#263B82F6" />
+      <SolidColorBrush x:Key="AccentTintHoverBrush" Color="#333B82F6" />
+      <SolidColorBrush x:Key="AccentTintEdgeBrush" Color="#733B82F6" />
+      <SolidColorBrush x:Key="IndicatorOffBrush" Color="#5F646D" />
+      <SolidColorBrush x:Key="IndicatorWaitBrush" Color="#C9A24A" />
+      <SolidColorBrush x:Key="IndicatorOnBrush" Color="#4FA877" />
+      <SolidColorBrush x:Key="DangerBrush" Color="#E5534B" />
+      <!-- Toast card (L4): opaque graphite like a Windows 11 flyout, since it sits over any desktop or game and never
+           gets the system acrylic (an inactive window shows the acrylic's solid fallback); same hairline family as the panels -->
+      <SolidColorBrush x:Key="ToastBrush" Color="#FF232529" />
+      <SolidColorBrush x:Key="ToastHoverBrush" Color="#FF2A2C31" />
+      <LinearGradientBrush x:Key="ToastEdgeBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Color="#40FFFFFF" Offset="0" />
+        <GradientStop Color="#1AFFFFFF" Offset="1" />
+      </LinearGradientBrush>
+
+      <!-- L0 window backdrop: flat on purpose (gradients this dark band visibly). Opaque graphite without the system
+           acrylic, a uniform translucent tint over it with -->
+      <SolidColorBrush x:Key="BackdropBrush" Color="#16181C" />
+      <SolidColorBrush x:Key="GlassTintBrush" Color="#A0101216" />
+      <!-- L1 sidebar: one faint step above the backdrop, split from the content by a hairline -->
+      <SolidColorBrush x:Key="SidebarBrush" Color="#05FFFFFF" />
+      <!-- L2 glass panels and the stage behind the controller; the edge is a hairline brighter at the top -->
+      <SolidColorBrush x:Key="PanelBrush" Color="#0DFFFFFF" />
+      <LinearGradientBrush x:Key="PanelEdgeBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Color="#33FFFFFF" Offset="0" />
+        <GradientStop Color="#0FFFFFFF" Offset="1" />
+      </LinearGradientBrush>
+      <SolidColorBrush x:Key="StageBrush" Color="#10FFFFFF" />
+      <!-- L3 controls: flat fills, the same top-lit hairline -->
+      <SolidColorBrush x:Key="AccentFillBrush" Color="{StaticResource K.Accent}" />
+      <SolidColorBrush x:Key="AccentFillHoverBrush" Color="#5592F7" />
+      <SolidColorBrush x:Key="QuietFillBrush" Color="#14FFFFFF" />
+      <SolidColorBrush x:Key="QuietFillHoverBrush" Color="#1EFFFFFF" />
+      <SolidColorBrush x:Key="QuietFillPressedBrush" Color="#0EFFFFFF" />
+      <!-- Disabled controls (Semi's disabled look on this palette): the same shape and size, a flatter fill than at rest, a
+           flat hairline and muted but readable text. No fading: a faded button looked broken rather than off. -->
+      <SolidColorBrush x:Key="DisabledFillBrush" Color="#0AFFFFFF" />
+      <SolidColorBrush x:Key="DisabledEdgeBrush" Color="#14FFFFFF" />
+      <SolidColorBrush x:Key="DisabledTextBrush" Color="#7C828C" />
+      <!-- Sidebar rows: nothing at rest, a faint fill on hover, the selected row one step brighter -->
+      <SolidColorBrush x:Key="NavHoverBrush" Color="#0CFFFFFF" />
+      <SolidColorBrush x:Key="NavPressedBrush" Color="#08FFFFFF" />
+      <SolidColorBrush x:Key="NavSelectedBrush" Color="#14FFFFFF" />
+      <LinearGradientBrush x:Key="ControlEdgeBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Color="#2EFFFFFF" Offset="0" />
+        <GradientStop Color="#14FFFFFF" Offset="1" />
+      </LinearGradientBrush>
+      <!-- Accent button edge: a slightly lighter top line on the flat accent -->
+      <LinearGradientBrush x:Key="AccentEdgeBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Color="#40FFFFFF" Offset="0" />
+        <GradientStop Color="#00FFFFFF" Offset="0.5" />
+      </LinearGradientBrush>
+      <!-- Level meters: flat accent (no gradients) -->
+      <SolidColorBrush x:Key="MeterBrush" Color="#4A8BF5" />
+      <!-- Support pill (sidebar): GitHub Sponsors pink, used nowhere else; near-black text on it (5.1:1, hover 6.3:1, pressed
+           4.8:1), the pill 5.1:1 against the sidebar -->
+      <SolidColorBrush x:Key="SupportBrush" Color="#DB61A2" />
+      <SolidColorBrush x:Key="SupportHoverBrush" Color="#E27AB2" />
+      <SolidColorBrush x:Key="SupportPressedBrush" Color="#D35D9D" />
+      <SolidColorBrush x:Key="SupportTextBrush" Color="#1B1B1F" />
+
+      <!-- Semi palette overrides (dark only) -->
+      <SolidColorBrush x:Key="SemiColorPrimary" Color="{StaticResource K.Accent}" />
+      <SolidColorBrush x:Key="SemiColorPrimaryPointerover" Color="#5592F7" />
+      <SolidColorBrush x:Key="SemiColorPrimaryPressed" Color="#2F6FD8" />
+      <SolidColorBrush x:Key="SemiColorPrimaryActive" Color="#2F6FD8" />
+      <SolidColorBrush x:Key="SemiColorPrimaryLight" Color="#263B82F6" />
+      <SolidColorBrush x:Key="SemiColorPrimaryLightPointerover" Color="#333B82F6" />
+      <SolidColorBrush x:Key="SemiColorPrimaryLightActive" Color="#403B82F6" />
+      <!-- Toggle switches: accent when on (Semi uses green) -->
+      <SolidColorBrush x:Key="ToggleSwitchContainerCheckedDefaultBackground" Color="{StaticResource K.Accent}" />
+      <SolidColorBrush x:Key="ToggleSwitchContainerCheckedPointeroverBackground" Color="#5592F7" />
+      <SolidColorBrush x:Key="ToggleSwitchContainerCheckedPressedBackground" Color="#2F6FD8" />
+      <!-- A disabled switch that is on stays blue (its row dims it) -->
+      <SolidColorBrush x:Key="ToggleSwitchContainerCheckedDisabledBackground" Color="{StaticResource K.Accent}" />
+      <SolidColorBrush x:Key="SemiColorFocusBorder" Color="{StaticResource K.Accent}" />
+      <SolidColorBrush x:Key="SemiColorBackground0" Color="{StaticResource K.Bg0}" />
+      <SolidColorBrush x:Key="SemiColorBackground1" Color="{StaticResource K.Bg1}" />
+      <SolidColorBrush x:Key="SemiColorBackground2" Color="{StaticResource K.Surface}" />
+      <SolidColorBrush x:Key="SemiColorBackground3" Color="{StaticResource K.Surface2}" />
+      <SolidColorBrush x:Key="SemiColorBackground4" Color="{StaticResource K.Surface3}" />
+      <SolidColorBrush x:Key="SemiColorWindow" Color="{StaticResource K.Bg0}" />
+      <SolidColorBrush x:Key="SemiColorBorder" Color="#22FFFFFF" />
+      <SolidColorBrush x:Key="SemiColorFill0" Color="#0DFFFFFF" />
+      <SolidColorBrush x:Key="SemiColorFill1" Color="#14FFFFFF" />
+      <SolidColorBrush x:Key="SemiColorFill2" Color="#1CFFFFFF" />
+      <SolidColorBrush x:Key="SemiColorText0" Color="#E8EAED" />
+      <SolidColorBrush x:Key="SemiColorText1" Color="#C6CAD0" />
+      <SolidColorBrush x:Key="SemiColorText2" Color="#AAAFB7" />
+      <SolidColorBrush x:Key="SemiColorText3" Color="#8A909A" />
+
+      <!-- Primary action: flat accent, compact, a faint lit top edge. Focus (keyboard) = white hairline; disabled = the
+           shared disabled look (below). -->
+      <ControlTheme x:Key="PrimaryButton" TargetType="Button">
+        <Setter Property="Background" Value="{StaticResource AccentFillBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource AccentEdgeBrush}" />
+        <Setter Property="Foreground" Value="White" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="FontSize" Value="13.5" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Padding" Value="22,0" />
+        <Setter Property="Height" Value="{StaticResource ControlHeightLarge}" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusControl}" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+          <ControlTemplate>
+            <ContentPresenter Name="PART_ContentPresenter" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                              BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
+                              Padding="{TemplateBinding Padding}" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                              Foreground="{TemplateBinding Foreground}" />
+          </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover"><Setter Property="Background" Value="{StaticResource AccentFillHoverBrush}" /></Style>
+        <Style Selector="^:pressed"><Setter Property="Background" Value="{StaticResource AccentPressedBrush}" /></Style>
+        <Style Selector="^:focus-visible"><Setter Property="BorderBrush" Value="{StaticResource TextBrush}" /></Style>
+        <Style Selector="^:disabled">
+          <Setter Property="Background" Value="{StaticResource DisabledFillBrush}" />
+          <Setter Property="BorderBrush" Value="{StaticResource DisabledEdgeBrush}" />
+          <Setter Property="Foreground" Value="{StaticResource DisabledTextBrush}" />
+          <Setter Property="Cursor" Value="Arrow" />
+        </Style>
+        <!-- Stop: same size, neutral -->
+        <Style Selector="^.quiet">
+          <Setter Property="Background" Value="{StaticResource QuietFillBrush}" />
+          <Setter Property="BorderBrush" Value="{StaticResource ControlEdgeBrush}" />
+          <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        </Style>
+        <Style Selector="^.quiet:pointerover"><Setter Property="Background" Value="{StaticResource QuietFillHoverBrush}" /></Style>
+        <Style Selector="^.quiet:pressed"><Setter Property="Background" Value="{StaticResource QuietFillPressedBrush}" /></Style>
+        <Style Selector="^.quiet:focus-visible"><Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" /></Style>
+        <Style Selector="^.quiet:disabled">
+          <Setter Property="Background" Value="{StaticResource DisabledFillBrush}" />
+          <Setter Property="BorderBrush" Value="{StaticResource DisabledEdgeBrush}" />
+          <Setter Property="Foreground" Value="{StaticResource DisabledTextBrush}" />
+        </Style>
+      </ControlTheme>
+
+      <!-- Secondary action: neutral fill with a top-lit hairline; pressed sinks below rest; focus = accent hairline -->
+      <ControlTheme x:Key="QuietButton" TargetType="Button">
+        <Setter Property="Background" Value="{StaticResource QuietFillBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource ControlEdgeBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Padding" Value="14,0" />
+        <Setter Property="Height" Value="{StaticResource ControlHeight}" />
+        <Setter Property="MinWidth" Value="64" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusControl}" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+          <ControlTemplate>
+            <ContentPresenter Name="PART_ContentPresenter" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                              BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
+                              Padding="{TemplateBinding Padding}" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                              Foreground="{TemplateBinding Foreground}" />
+          </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover"><Setter Property="Background" Value="{StaticResource QuietFillHoverBrush}" /></Style>
+        <Style Selector="^:pressed"><Setter Property="Background" Value="{StaticResource QuietFillPressedBrush}" /></Style>
+        <Style Selector="^:focus-visible"><Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" /></Style>
+        <Style Selector="^:disabled">
+          <Setter Property="Background" Value="{StaticResource DisabledFillBrush}" />
+          <Setter Property="BorderBrush" Value="{StaticResource DisabledEdgeBrush}" />
+          <Setter Property="Foreground" Value="{StaticResource DisabledTextBrush}" />
+          <Setter Property="Cursor" Value="Arrow" />
+        </Style>
+      </ControlTheme>
+
+      <!-- Sidebar navigation row: nothing at rest, a faint fill on hover; the selected page sits on a lit glass row with a
+           short accent bar at its left edge (the only accent in the sidebar list) -->
+      <ControlTheme x:Key="NavItem" TargetType="ListBoxItem">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Padding" Value="14,0" />
+        <Setter Property="Height" Value="40" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+          <ControlTemplate>
+            <Panel>
+              <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                      CornerRadius="{StaticResource RadiusControl}">
+                <ContentPresenter Name="PART_ContentPresenter" Padding="{TemplateBinding Padding}" Content="{TemplateBinding Content}"
+                                  ContentTemplate="{TemplateBinding ContentTemplate}" VerticalContentAlignment="Center" Foreground="{TemplateBinding Foreground}" />
+              </Border>
+              <Border Name="PART_Indicator" Width="3" Height="16" CornerRadius="1.5" Margin="4,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                      Background="{StaticResource AccentBrush}" IsVisible="False" />
+            </Panel>
+          </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover">
+          <Setter Property="Background" Value="{StaticResource NavHoverBrush}" />
+          <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        </Style>
+        <Style Selector="^:pressed"><Setter Property="Background" Value="{StaticResource NavPressedBrush}" /></Style>
+        <Style Selector="^:selected">
+          <Setter Property="Background" Value="{StaticResource NavSelectedBrush}" />
+          <Setter Property="BorderBrush" Value="{StaticResource PanelEdgeBrush}" />
+          <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        </Style>
+        <Style Selector="^:selected /template/ Border#PART_Indicator"><Setter Property="IsVisible" Value="True" /></Style>
+        <Style Selector="^:focus-visible"><Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" /></Style>
+      </ControlTheme>
+
+      <!-- Support pill (sidebar, above the controller card): a solid pink, fully round button; a little lighter on hover, a
+           little darker pressed. Keyboard focus draws a light ring just outside the pill (14:1 against the sidebar). -->
+      <ControlTheme x:Key="SupportPill" TargetType="Button">
+        <Setter Property="Background" Value="{StaticResource SupportBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource SupportTextBrush}" />
+        <Setter Property="Height" Value="36" />
+        <Setter Property="CornerRadius" Value="18" />
+        <Setter Property="Padding" Value="16,0" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+          <ControlTemplate>
+            <Panel>
+              <ContentPresenter Name="PART_ContentPresenter" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}"
+                                Padding="{TemplateBinding Padding}" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" Foreground="{TemplateBinding Foreground}" />
+              <Border Name="PART_FocusRing" Margin="-3" CornerRadius="21" BorderThickness="2" BorderBrush="{StaticResource TextBrush}"
+                      IsVisible="False" IsHitTestVisible="False" />
+            </Panel>
+          </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover"><Setter Property="Background" Value="{StaticResource SupportHoverBrush}" /></Style>
+        <Style Selector="^:pressed"><Setter Property="Background" Value="{StaticResource SupportPressedBrush}" /></Style>
+        <Style Selector="^:focus-visible /template/ Border#PART_FocusRing"><Setter Property="IsVisible" Value="True" /></Style>
+      </ControlTheme>
+
+      <!-- Star: the outline pill beside the support pill, star icon and "Star" (36 high like it, neutral: a light edge, a quiet hover) -->
+      <ControlTheme x:Key="StarPill" TargetType="Button">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="Height" Value="36" />
+        <Setter Property="CornerRadius" Value="18" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+          <ControlTemplate>
+            <Panel>
+              <ContentPresenter Name="PART_ContentPresenter" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
+                                Padding="{TemplateBinding Padding}" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" Foreground="{TemplateBinding Foreground}" />
+              <Border Name="PART_FocusRing" Margin="-3" CornerRadius="21" BorderThickness="2" BorderBrush="{StaticResource TextBrush}"
+                      IsVisible="False" IsHitTestVisible="False" />
+            </Panel>
+          </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover"><Setter Property="Background" Value="{StaticResource QuietFillBrush}" /></Style>
+        <Style Selector="^:pressed"><Setter Property="Background" Value="{StaticResource NavHoverBrush}" /></Style>
+        <Style Selector="^:focus-visible /template/ Border#PART_FocusRing"><Setter Property="IsVisible" Value="True" /></Style>
+      </ControlTheme>
+
+      <!-- Chip: a small toggle for a setting; on = accent edge and a light accent tint -->
+      <ControlTheme x:Key="ChipToggle" TargetType="ToggleButton">
+        <Setter Property="Background" Value="{StaticResource QuietFillBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource ControlEdgeBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Padding" Value="14,0" />
+        <Setter Property="Height" Value="{StaticResource ControlHeight}" />
+        <Setter Property="CornerRadius" Value="16" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+          <ControlTemplate>
+            <ContentPresenter Name="PART_ContentPresenter" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                              BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
+                              Padding="{TemplateBinding Padding}" Content="{TemplateBinding Content}"
+                              VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" Foreground="{TemplateBinding Foreground}" />
+          </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover">
+          <Setter Property="Background" Value="{StaticResource QuietFillHoverBrush}" />
+          <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        </Style>
+        <Style Selector="^:pressed"><Setter Property="Background" Value="{StaticResource QuietFillPressedBrush}" /></Style>
+        <Style Selector="^:checked">
+          <Setter Property="Background" Value="{StaticResource AccentTintBrush}" />
+          <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+          <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        </Style>
+        <Style Selector="^:checked:pointerover"><Setter Property="Background" Value="{StaticResource AccentTintHoverBrush}" /></Style>
+        <Style Selector="^:focus-visible"><Setter Property="BorderBrush" Value="{StaticResource AccentHoverBrush}" /></Style>
+        <Style Selector="^:disabled">
+          <Setter Property="Background" Value="{StaticResource DisabledFillBrush}" />
+          <Setter Property="BorderBrush" Value="{StaticResource DisabledEdgeBrush}" />
+          <Setter Property="Foreground" Value="{StaticResource DisabledTextBrush}" />
+          <Setter Property="Cursor" Value="Arrow" />
+        </Style>
+        <Style Selector="^:checked:disabled">
+          <Setter Property="Background" Value="{StaticResource AccentTintBrush}" />
+          <Setter Property="BorderBrush" Value="{StaticResource AccentTintEdgeBrush}" />
+        </Style>
+      </ControlTheme>
+
+      <!-- Quick toggle tile: the whole tile switches a setting. Off = quiet flat fill, muted icon; on = accent tint with an
+           accent hairline and the icon in the accent. Content is the label and its state word; Tag is the icon geometry -->
+      <ControlTheme x:Key="QuickTile" TargetType="ToggleButton">
+        <Setter Property="Background" Value="{StaticResource QuietFillPressedBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource HairlineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="FontSize" Value="{StaticResource FontBody}" />
+        <Setter Property="Padding" Value="14,0,12,0" />
+        <Setter Property="MinHeight" Value="60" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusControl}" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="VerticalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+          <ControlTemplate>
+            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}">
+              <Grid ColumnDefinitions="Auto,12,*" VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
+                <c:IconSlot Name="PART_Icon" Data="{TemplateBinding Tag, Converter={x:Static c:GeometryTag.Converter}}" />
+                <ContentPresenter Name="PART_ContentPresenter" Grid.Column="2" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                  VerticalAlignment="Center" HorizontalContentAlignment="Stretch" Foreground="{TemplateBinding Foreground}" />
+              </Grid>
+            </Border>
+          </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover"><Setter Property="Background" Value="{StaticResource QuietFillBrush}" /></Style>
+        <Style Selector="^:pressed"><Setter Property="Background" Value="{StaticResource QuietFillHoverBrush}" /></Style>
+        <Style Selector="^:checked">
+          <Setter Property="Background" Value="{StaticResource AccentTintBrush}" />
+          <Setter Property="BorderBrush" Value="{StaticResource AccentTintEdgeBrush}" />
+        </Style>
+        <Style Selector="^:checked /template/ c|IconSlot#PART_Icon"><Setter Property="Stroke" Value="{StaticResource AccentBrush}" /></Style>
+        <Style Selector="^:checked:pointerover"><Setter Property="Background" Value="{StaticResource AccentTintHoverBrush}" /></Style>
+        <Style Selector="^:checked:pressed"><Setter Property="Background" Value="{StaticResource AccentTintBrush}" /></Style>
+        <Style Selector="^:focus-visible"><Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" /></Style>
+        <Style Selector="^:disabled"><Setter Property="Opacity" Value="0.5" /></Style>
+      </ControlTheme>
+
+      <!-- Segmented choice: the app-wide standard for picking one of a few options (e.g. light / normal / strong, left /
+           right stick). A ListBox with this theme, string items and a SelectedIndex binding; one flat track without an
+           outline, equal steps, the selected step the accent tint with an accent hairline (the same selected look as chips,
+           tiles and rows) and full-strength text (still readable when its row is dimmed). SelectedIndex -1 selects none -->
+      <SolidColorBrush x:Key="SegmentTrackBrush" Color="#0FFFFFFF" />
+      <ControlTheme x:Key="SegmentItem" TargetType="ListBoxItem">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="Padding" Value="6,0" />
+        <Setter Property="Height" Value="{StaticResource SegmentItemHeight}" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+          <ControlTemplate>
+            <ContentPresenter Name="PART_ContentPresenter" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                              BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
+                              Padding="{TemplateBinding Padding}" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                              VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" Foreground="{TemplateBinding Foreground}"
+                              FontWeight="{TemplateBinding FontWeight}" />
+          </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover">
+          <Setter Property="Background" Value="{StaticResource QuietFillBrush}" />
+          <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        </Style>
+        <Style Selector="^:selected">
+          <Setter Property="Background" Value="{StaticResource AccentTintBrush}" />
+          <Setter Property="BorderBrush" Value="{StaticResource AccentTintEdgeBrush}" />
+          <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+          <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="^:selected:pointerover"><Setter Property="Background" Value="{StaticResource AccentTintHoverBrush}" /></Style>
+        <Style Selector="^:focus-visible"><Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" /></Style>
+      </ControlTheme>
+      <ControlTheme x:Key="Segmented" TargetType="ListBox">
+        <Setter Property="Background" Value="{StaticResource SegmentTrackBrush}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusControl}" />
+        <Setter Property="Padding" Value="2" />
+        <Setter Property="Height" Value="{StaticResource ControlHeight}" />
+        <Setter Property="SelectionMode" Value="Single" />
+        <Setter Property="ItemContainerTheme" Value="{StaticResource SegmentItem}" />
+        <Setter Property="ItemsPanel">
+          <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
+        </Setter>
+        <Setter Property="Template">
+          <ControlTemplate>
+            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}">
+              <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+            </Border>
+          </ControlTemplate>
+        </Setter>
+      </ControlTheme>
+
+      <!-- Colour swatch: a ring marks the selected colour -->
+      <ControlTheme x:Key="SwatchItem" TargetType="ListBoxItem">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Margin" Value="0,0,6,0" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+          <ControlTemplate>
+            <Border Width="32" Height="32" CornerRadius="16" BorderThickness="1.5" BorderBrush="{TemplateBinding BorderBrush}" Padding="4">
+              <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+            </Border>
+          </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover"><Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" /></Style>
+        <Style Selector="^:selected"><Setter Property="BorderBrush" Value="{StaticResource TextBrush}" /></Style>
+        <Style Selector="^:focus-visible"><Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" /></Style>
+      </ControlTheme>
+
+      <!-- Tooltips, app-wide: an opaque surface of the theme with its text colour (Semi's dark tooltip is a light grey
+           under near-white text), the small radius, a readable width with wrapping, the body size. Both themes reach
+           WCAG AA (TooltipContrastTests). -->
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="ToolTipBackground" Color="#FF2A2D33" />
+          <SolidColorBrush x:Key="ToolTipForeground" Color="#FFE8EAED" />
+          <SolidColorBrush x:Key="ToolTipBorderBrush" Color="#33FFFFFF" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="ToolTipBackground" Color="#FFFFFFFF" />
+          <SolidColorBrush x:Key="ToolTipForeground" Color="#FF1F2329" />
+          <SolidColorBrush x:Key="ToolTipBorderBrush" Color="#26000000" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+      <CornerRadius x:Key="ToolTipCornerRadius">8</CornerRadius>
+      <x:Double x:Key="ToolTipMaxWidth">320</x:Double>
+      <Thickness x:Key="ToolTipPadding">10,7</Thickness>
+    </ResourceDictionary>
+  </Application.Resources>
+
+  <Application.DataTemplates>
+    <DataTemplate DataType="vm:OverviewViewModel"><views:OverviewView /></DataTemplate>
+    <DataTemplate DataType="vm:SupportedGamesViewModel"><views:SupportedGamesView /></DataTemplate>
+    <DataTemplate DataType="vm:ControllerPageViewModel"><views:ControllerView /></DataTemplate>
+    <DataTemplate DataType="vm:LightViewModel"><views:LightView /></DataTemplate>
+    <DataTemplate DataType="vm:SettingsViewModel"><views:SettingsView /></DataTemplate>
+    <DataTemplate DataType="vm:SetupViewModel"><views:SetupView /></DataTemplate>
+    <!-- A picker's or segmented switch's choice without its own item template: its name, read again on a language switch
+         (the option lists stay the same objects, so the selection stays) -->
+    <DataTemplate DataType="vm:LabelledChoice"><TextBlock Text="{Binding Name}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" /></DataTemplate>
+  </Application.DataTemplates>
+
+  <Application.Styles>
+    <semi:SemiTheme />
+
+    <!-- A settings pop-up over a page (a game's settings on Games, the profile editor on Settings): a dimmed backdrop over
+         the page and one opaque, rounded dialog card filling it -->
+    <Style Selector="Border.dialogBackdrop">
+      <Setter Property="Background" Value="#99000000" />
+    </Style>
+    <Style Selector="Border.dialog">
+      <Setter Property="Background" Value="{StaticResource ToastBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusCard}" />
+      <Setter Property="Padding" Value="26,20,14,20" />
+      <!-- As big as the page with a margin around it (on very wide screens no wider than this, centred) -->
+      <Setter Property="MaxWidth" Value="1240" />
+      <Setter Property="Margin" Value="28" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <!-- As tall as its content (centred), up to the page with the margin: no empty sheet under a short panel -->
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <Style Selector="Window">
+      <Setter Property="Background" Value="{StaticResource Bg0Brush}" />
+      <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}" />
+    </Style>
+
+    <!-- Corner radius scale: pills fully round (half their height), controls and inputs RadiusControl, cards RadiusCard,
+         the controller stage RadiusStage -->
+    <Style Selector="ComboBox, TextBox, NumericUpDown, AutoCompleteBox">
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusControl}" />
+    </Style>
+    <!-- A picker shows its choice in the body size, like the row text beside it (Semi's 14 made a picker look taller and
+         louder than its label) -->
+    <Style Selector="ComboBox">
+      <Setter Property="FontSize" Value="{StaticResource FontBody}" />
+    </Style>
+    <!-- One height for every picker and text box (ControlHeight), beside buttons and segmented choices of the same height -->
+    <Style Selector="ComboBox, TextBox">
+      <Setter Property="Height" Value="{StaticResource ControlHeight}" />
+      <Setter Property="MinHeight" Value="{StaticResource ControlHeight}" />
+    </Style>
+
+    <!-- Type scale: 24 / 18 / 14 / 13 / 12 (FontDisplay .. FontCaption) -->
+    <Style Selector="TextBlock">
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.display">
+      <Setter Property="FontSize" Value="{StaticResource FontDisplay}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.h1">
+      <Setter Property="FontSize" Value="{StaticResource FontH1}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.h2">
+      <Setter Property="FontSize" Value="{StaticResource FontH2}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.label">
+      <Setter Property="FontSize" Value="{StaticResource FontBody}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.body">
+      <Setter Property="FontSize" Value="{StaticResource FontBody}" />
+      <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+      <Setter Property="LineHeight" Value="19" />
+    </Style>
+    <Style Selector="TextBlock.caption">
+      <Setter Property="FontSize" Value="{StaticResource FontCaption}" />
+      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+    </Style>
+    <!-- Plain numeric value, right-aligned next to a slider -->
+    <Style Selector="TextBlock.value">
+      <Setter Property="FontSize" Value="{StaticResource FontBody}" />
+      <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+      <Setter Property="TextWrapping" Value="NoWrap" />
+      <Setter Property="TextAlignment" Value="Right" />
+      <Setter Property="MinWidth" Value="52" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <!-- Section heading above a card: small, semibold, Title Case, one step below the body text so it reads as a label
+         of the card rather than as content -->
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontSize" Value="{StaticResource FontCaption}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+    </Style>
+
+    <!-- Window backdrop -->
+    <Style Selector="Border.backdrop">
+      <Setter Property="Background" Value="{StaticResource BackdropBrush}" />
+    </Style>
+    <Style Selector="Window.glass Border.backdrop">
+      <Setter Property="Background" Value="{StaticResource GlassTintBrush}" />
+    </Style>
+    <!-- Page body: scrolls vertically when the window is too short (pages set their own margins) -->
+    <Style Selector="ScrollViewer.page">
+      <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
+      <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+    </Style>
+
+    <!-- Glass panel and the controller stage -->
+    <Style Selector="Border.panel">
+      <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource PanelEdgeBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusCard}" />
+      <Setter Property="Padding" Value="{StaticResource CardPadding}" />
+      <!-- Cards size to their content; "fill" stretches one to its row on purpose -->
+      <Setter Property="VerticalAlignment" Value="Top" />
+    </Style>
+    <Style Selector="Border.panel.fill">
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+    </Style>
+    <!-- A button on a section title's line above a card (Reset To Default, Import, New Profile): as tall as a compact chip so
+         the title line stays as short as a plain one and the cards of a tab start level; the title is centred on it -->
+    <Style Selector="Button.titleAction">
+      <Setter Property="Height" Value="{StaticResource ControlHeightSmall}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <!-- A card's own header inside the panel: icon and title on one line, a caption under it. Buttons never share the title
+         line (they crowd or run into the title when it is short); they go in a row of the card -->
+    <Style Selector="StackPanel.cardHeader">
+      <Setter Property="Spacing" Value="2" />
+      <Setter Property="Margin" Value="0,0,0,4" />
+    </Style>
+
+    <!-- Page column (see the layout rules with the tokens) -->
+    <Style Selector="Panel.page, StackPanel.page, Grid.page, DockPanel.page">
+      <Setter Property="MaxWidth" Value="{StaticResource PageMaxWidth}" />
+      <Setter Property="Margin" Value="{StaticResource PagePadding}" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Panel.page.wide, StackPanel.page.wide, Grid.page.wide, DockPanel.page.wide">
+      <Setter Property="MaxWidth" Value="{StaticResource PageMaxWidthWide}" />
+    </Style>
+    <!-- Page header: title and description left; state and header buttons right, centred on the title block -->
+    <Style Selector="Grid.pageHeader">
+      <Setter Property="ColumnSpacing" Value="{StaticResource GapLarge}" />
+      <Setter Property="Margin" Value="0,0,0,4" />
+    </Style>
+    <Style Selector="Grid.pageHeader > :is(Control)">
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Setting row: label (and a caption under it) left, the control right on the shared right edge -->
+    <Style Selector="Grid.settingRow">
+      <Setter Property="MinHeight" Value="{StaticResource SettingRowHeight}" />
+      <Setter Property="ColumnSpacing" Value="{StaticResource GapLarge}" />
+    </Style>
+    <Style Selector="Grid.settingRow > :is(Control)">
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Grid.settingRow > StackPanel.text">
+      <Setter Property="Margin" Value="0,10" />
+      <Setter Property="Spacing" Value="2" />
+    </Style>
+    <Style Selector="Grid.settingRow.compact">
+      <Setter Property="MinHeight" Value="{StaticResource SettingRowHeightCompact}" />
+    </Style>
+    <!-- A switch's template keeps room for on/off text right of the knob; with no text, drop it so the switch ends on the
+         shared right edge (its box, not only its knob) -->
+    <Style Selector="Grid.settingRow > ToggleSwitch">
+      <Setter Property="HorizontalAlignment" Value="Right" />
+    </Style>
+    <Style Selector="Grid.settingRow > ToggleSwitch /template/ ContentPresenter#PART_OnContentPresenter, Grid.settingRow > ToggleSwitch /template/ ContentPresenter#PART_OffContentPresenter">
+      <Setter Property="Margin" Value="0" />
+    </Style>
+    <Style Selector=":is(Control).control.compact">
+      <Setter Property="Width" Value="{StaticResource ControlWidthCompact}" />
+    </Style>
+    <Style Selector=":is(Control).control">
+      <Setter Property="Width" Value="{StaticResource ControlWidth}" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+    </Style>
+    <Style Selector=":is(Control).control.wide">
+      <Setter Property="Width" Value="{StaticResource ControlWidthWide}" />
+    </Style>
+
+    <!-- Popups (drop-downs, tooltips, menus) open in the window's overlay layer and scale their content by the window's content
+         scale, so they match the rest of the window; the scale is part of layout, so placement and flipping see the real size -->
+    <Style Selector="OverlayPopupHost">
+      <Setter Property="Template">
+        <ControlTemplate>
+          <LayoutTransformControl LayoutTransform="{Binding Transform, Source={x:Static views:PopupScale.Instance}}">
+            <VisualLayerManager IsPopup="True">
+              <ContentPresenter Name="PART_ContentPresenter" Background="{TemplateBinding Background}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}" />
+            </VisualLayerManager>
+          </LayoutTransformControl>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+
+    <!-- Icon slot (row, tile and button icons) -->
+    <Style Selector="c|IconSlot">
+      <Setter Property="Size" Value="{StaticResource IconSize}" />
+      <Setter Property="Stroke" Value="{StaticResource TextSecondaryBrush}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="c|IconSlot.small">
+      <Setter Property="Size" Value="{StaticResource IconSizeSmall}" />
+    </Style>
+    <Style Selector="c|IconSlot.accent">
+      <Setter Property="Stroke" Value="{StaticResource AccentBrush}" />
+    </Style>
+    <Style Selector="Border.stage">
+      <Setter Property="Background" Value="{StaticResource StageBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource PanelEdgeBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusStage}" />
+    </Style>
+    <!-- Large readout inside a stat panel -->
+    <Style Selector="TextBlock.stat">
+      <Setter Property="FontSize" Value="20" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="TextWrapping" Value="NoWrap" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+
+    <!-- Dashboard pieces: icon tile, label/value rows, read-only chip, overall status chip -->
+    <Style Selector="Border.iconTile">
+      <Setter Property="Width" Value="36" />
+      <Setter Property="Height" Value="36" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusControl}" />
+      <Setter Property="Background" Value="{StaticResource StageBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource PanelEdgeBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.iconTile > Path, Path.icon">
+      <Setter Property="Stroke" Value="{StaticResource AccentBrush}" />
+      <Setter Property="StrokeThickness" Value="1.6" />
+      <Setter Property="StrokeLineCap" Value="Round" />
+      <Setter Property="StrokeJoin" Value="Round" />
+      <Setter Property="Width" Value="18" />
+      <Setter Property="Height" Value="18" />
+      <Setter Property="Stretch" Value="Uniform" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Path.icon.small">
+      <Setter Property="Width" Value="15" />
+      <Setter Property="Height" Value="15" />
+    </Style>
+    <Style Selector="TextBlock.rowLabel">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.rowValue">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="TextWrapping" Value="NoWrap" />
+      <Setter Property="TextAlignment" Value="Right" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="10,0,0,0" />
+    </Style>
+    <Style Selector="TextBlock.rowValue.good"><Setter Property="Foreground" Value="{StaticResource IndicatorOnBrush}" /></Style>
+    <Style Selector="TextBlock.rowValue.warn"><Setter Property="Foreground" Value="{StaticResource IndicatorWaitBrush}" /></Style>
+    <Style Selector="Border.chip">
+      <Setter Property="Background" Value="{StaticResource QuietFillBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource ControlEdgeBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="16" />
+      <Setter Property="Height" Value="{StaticResource ControlHeight}" />
+      <Setter Property="Padding" Value="14,0" />
+    </Style>
+
+    <Style Selector="Border.divider">
+      <Setter Property="Height" Value="1" />
+      <Setter Property="Background" Value="{StaticResource HairlineBrush}" />
+    </Style>
+    <!-- State as plain text (no coloured dots anywhere): muted, accent when on/active -->
+    <Style Selector="TextBlock.stateText"><Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" /></Style>
+    <Style Selector="TextBlock.stateText.on"><Setter Property="Foreground" Value="{StaticResource AccentBrush}" /></Style>
+
+    <Style Selector="Slider">
+      <Setter Property="Minimum" Value="0" />
+    </Style>
+    <Style Selector="ProgressBar.meter">
+      <Setter Property="MinHeight" Value="8" />
+      <Setter Property="Height" Value="8" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Maximum" Value="100" />
+      <Setter Property="Background" Value="#14FFFFFF" />
+      <Setter Property="Foreground" Value="{StaticResource MeterBrush}" />
+    </Style>
+    <Style Selector="ListBox.plain">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <!-- Tooltips, last so they win over the TextBlock styles above (colours, radius, width and padding are the ToolTip*
+         resources) -->
+    <Style Selector="ToolTip">
+      <Setter Property="Background" Value="{DynamicResource ToolTipBackground}" />
+      <Setter Property="Foreground" Value="{DynamicResource ToolTipForeground}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ToolTipBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource ToolTipCornerRadius}" />
+      <Setter Property="MaxWidth" Value="{DynamicResource ToolTipMaxWidth}" />
+      <Setter Property="Padding" Value="{DynamicResource ToolTipPadding}" />
+      <Setter Property="FontSize" Value="{StaticResource FontBody}" />
+    </Style>
+    <!-- The app's TextBlock styles set their own colour: inside a tooltip the tooltip's text colour wins -->
+    <Style Selector="ToolTip TextBlock">
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="Foreground" Value="{DynamicResource ToolTipForeground}" />
+    </Style>
+    <Style Selector="ToolTip /template/ ContentPresenter">
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <!-- ===== Compact setting row, 44 px (settingRowCompact44) =====================================================
+         A setting row for a dense tab that must fit one window (Controller > Gyro & Sticks): a 32 px control with 6 px above
+         and below, label left, control right. Kept as its own block (the other setting rows are above). -->
+    <Style Selector="Grid.settingRowCompact44">
+      <Setter Property="MinHeight" Value="44" />
+      <Setter Property="ColumnSpacing" Value="{StaticResource GapLarge}" />
+    </Style>
+    <Style Selector="Grid.settingRowCompact44 > :is(Control)">
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Grid.settingRowCompact44 > StackPanel.text">
+      <Setter Property="Margin" Value="0,6" />
+      <Setter Property="Spacing" Value="2" />
+    </Style>
+    <Style Selector="Grid.settingRowCompact44 > ToggleSwitch">
+      <Setter Property="HorizontalAlignment" Value="Right" />
+    </Style>
+    <Style Selector="Grid.settingRowCompact44 > ToggleSwitch /template/ ContentPresenter#PART_OnContentPresenter, Grid.settingRowCompact44 > ToggleSwitch /template/ ContentPresenter#PART_OffContentPresenter">
+      <Setter Property="Margin" Value="0" />
+    </Style>
+    <!-- ===== end of settingRowCompact44 ========================================================================== -->
+  </Application.Styles>
+</Application>

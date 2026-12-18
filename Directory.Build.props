@@ -1,0 +1,13 @@
+<Project>
+
+  <!-- The app version and product name, in one place. The publish script (tools/publish.ps1) names the download from it. -->
+  <PropertyGroup>
+    <Version>0.2.7</Version>
+    <InformationalVersion>$(Version)</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Product>DS5 Untethered</Product>
+    <!-- No company: the default would be the assembly name ("Kopru.App"). -->
+    <GenerateAssemblyCompanyAttribute>false</GenerateAssemblyCompanyAttribute>
+  </PropertyGroup>
+
+</Project>
