@@ -1440,7 +1440,7 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
             {
                 if (e.Item.Selected && e.Item.Enabled)
                 {
-                    var kRect = new System.Drawing.Rectangle(4, 1, e.Item.Width - 8, e.Item.Height - 2);
+                    int kMaxW = e.ToolStrip != null ? e.ToolStrip.ClientSize.Width : e.Item.Width; int kLeft = System.Math.Max(2, 5 - e.Item.Bounds.X); int kRight = System.Math.Min(e.Item.Width - 2, kMaxW - 6 - e.Item.Bounds.X); var kRect = new System.Drawing.Rectangle(kLeft, 1, kRight - kLeft, e.Item.Height - 2);
                     int kr = 6, kd = kr * 2;
                     if (kRect.Width > kd && kRect.Height > kd)
                     {
