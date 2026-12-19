@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -21,10 +22,15 @@ internal sealed record PureSettings(
     bool MicEnabled = false,
     bool HapticsBoost150 = true,
     bool NativeRumble = true,
-    Dictionary<string, string>? ControllerNames = null);
+    Dictionary<string, string>? ControllerNames = null,
+    Dictionary<string, bool>? ControllerSpeakerOverrides = null,
+    Dictionary<string, bool>? ControllerMicOverrides = null,
+    Dictionary<string, bool>? ControllerMicMuted = null);
 
 internal static class Program
 {
+    internal const string AppVersion = "1.1.0";
+
     [STAThread]
     private static void Main()
     {
@@ -45,6 +51,8 @@ internal sealed class SlotMenuGroup
     public required ToolStripMenuItem IdItem { get; init; }
     public required ToolStripMenuItem PauseItem { get; init; }
     public required ToolStripMenuItem RenameItem { get; init; }
+    public required ToolStripMenuItem SpeakerItem { get; init; }
+    public required ToolStripMenuItem MicItem { get; init; }
     public string? InstanceId { get; set; }
     public string? DevicePath { get; set; }
     public string? HardwareId { get; set; }
@@ -75,6 +83,7 @@ internal sealed class PureTrayContext : ApplicationContext
     private readonly ToolStripMenuItem speakerItem;
     private readonly ToolStripMenuItem micItem;
     private readonly ToolStripMenuItem startupItem;
+    private readonly ToolStripMenuItem resetUsbItem;
 
     private readonly Icon iconActive;
     private readonly Icon iconWaiting;
@@ -93,8 +102,12 @@ internal sealed class PureTrayContext : ApplicationContext
     private HidingSession? hidingSession;
     private PureSettings settings;
     private Dictionary<string, string> controllerNames;
+    private Dictionary<string, bool> speakerOverrides;
+    private Dictionary<string, bool> micOverrides;
+    private Dictionary<string, bool> micMutedByHwId;
     private volatile bool micMuted = LoadSavedMicMuted();
     private volatile bool paused;
+    private volatile bool resettingUsb;
     private bool startupDelayDone;
     private volatile bool exiting;
     private volatile bool uiDirty = true;
@@ -107,6 +120,16 @@ internal sealed class PureTrayContext : ApplicationContext
         controllerNames = new Dictionary<string, string>(
             settings.ControllerNames ?? new Dictionary<string, string>(),
             StringComparer.OrdinalIgnoreCase);
+        speakerOverrides = new Dictionary<string, bool>(
+            settings.ControllerSpeakerOverrides ?? new Dictionary<string, bool>(),
+            StringComparer.OrdinalIgnoreCase);
+        micOverrides = new Dictionary<string, bool>(
+            settings.ControllerMicOverrides ?? new Dictionary<string, bool>(),
+            StringComparer.OrdinalIgnoreCase);
+        micMutedByHwId = new Dictionary<string, bool>(
+            settings.ControllerMicMuted ?? new Dictionary<string, bool>(),
+            StringComparer.OrdinalIgnoreCase);
+
         ControllerBridge.NativeHardwareRumble = true;
 
         iconActive = CreateBadgeIcon(Color.FromArgb(46, 204, 113));
@@ -147,7 +170,11 @@ internal sealed class PureTrayContext : ApplicationContext
             };
             host.StatusUpdated += _ => uiDirty = true;
         }
-        manager.ControllersChanged += () => uiDirty = true;
+        manager.ControllersChanged += () =>
+        {
+            ApplyAudioToAllHosts();
+            uiDirty = true;
+        };
 
         var renderer = new DarkMenuRenderer();
         menu = new ContextMenuStrip
@@ -160,7 +187,7 @@ internal sealed class PureTrayContext : ApplicationContext
             DropShadowEnabled = true
         };
 
-        headerItem = MakeItem("PureSense - Starting...", null, enabled: false);
+        headerItem = MakeItem($"PureSense v{Program.AppVersion} - Starting...", null, enabled: false);
         headerItem.Font = headerFont;
         menu.Items.Add(headerItem);
 
@@ -173,7 +200,7 @@ internal sealed class PureTrayContext : ApplicationContext
             root.DropDown.Font = menuFont;
             if (root.DropDown is ToolStripDropDownMenu ddm)
             {
-                ddm.ShowImageMargin = false;
+                ddm.ShowImageMargin = true;
                 ddm.ShowCheckMargin = false;
                 ddm.Padding = new Padding(6, 8, 6, 6);
             }
@@ -181,18 +208,25 @@ internal sealed class PureTrayContext : ApplicationContext
             var idItem = MakeItem("ID: -", null, enabled: false);
             var pauseSlotItem = MakeItem("Pause Controller", (_, _) => OnSlotPauseClicked(idx));
             var renameSlotItem = MakeItem("Rename Controller...", (_, _) => OnSlotRenameClicked(idx));
+            var slotSpeakerItem = MakeItem("Speaker", (_, _) => OnSlotSpeakerClicked(idx));
+            var slotMicItem = MakeItem("Microphone", (_, _) => OnSlotMicClicked(idx));
 
             root.DropDownItems.Add(idItem);
             root.DropDownItems.Add(new ToolStripSeparator());
             root.DropDownItems.Add(pauseSlotItem);
             root.DropDownItems.Add(renameSlotItem);
+            root.DropDownItems.Add(new ToolStripSeparator());
+            root.DropDownItems.Add(slotSpeakerItem);
+            root.DropDownItems.Add(slotMicItem);
 
             slotMenus[i] = new SlotMenuGroup
             {
                 Root = root,
                 IdItem = idItem,
                 PauseItem = pauseSlotItem,
-                RenameItem = renameSlotItem
+                RenameItem = renameSlotItem,
+                SpeakerItem = slotSpeakerItem,
+                MicItem = slotMicItem
             };
             menu.Items.Add(root);
         }
@@ -210,7 +244,10 @@ internal sealed class PureTrayContext : ApplicationContext
         micItem.Checked = settings.MicEnabled;
         startupItem = MakeItem("Start With Windows", (_, _) => ToggleStartWithWindows());
         startupItem.Checked = IsStartWithWindows();
+        resetUsbItem = MakeItem("Reset Virtual USB", (_, _) => _ = ResetVirtualUsbAsync());
         var logsItem = MakeItem("Open Log Folder", (_, _) => OpenLogFolder());
+        var kofiItem = MakeItem("\u2615 Support on Ko-fi...", (_, _) => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://ko-fi.com/b3ndixdev") { UseShellExecute = true }); } catch { } });
+        kofiItem.ForeColor = System.Drawing.Color.FromArgb(255, 198, 109);
         var exitItem = MakeItem("Exit", (_, _) => _ = ShutdownAsync(fromSessionEnding: false));
 
         menu.Items.Add(pauseItem);
@@ -219,15 +256,17 @@ internal sealed class PureTrayContext : ApplicationContext
         menu.Items.Add(micItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(startupItem);
+        menu.Items.Add(resetUsbItem);
         menu.Items.Add(logsItem);
         menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(kofiItem);
         menu.Items.Add(exitItem);
         menu.Opening += (_, _) => RefreshUi();
 
         trayIcon = new NotifyIcon
         {
             Icon = iconWaiting,
-            Text = "PureSense - Starting...",
+            Text = $"PureSense v{Program.AppVersion} - Starting...",
             ContextMenuStrip = menu,
             Visible = true
         };
@@ -291,9 +330,9 @@ internal sealed class PureTrayContext : ApplicationContext
         catch { }
     }
 
-    private string ResolveHardwareId(ControllerSlot c)
+    private string ResolveHardwareId(string instanceId)
     {
-        return hardwareIdCache.GetOrAdd(c.Id, id =>
+        return hardwareIdCache.GetOrAdd(instanceId, id =>
         {
             try
             {
@@ -316,6 +355,8 @@ internal sealed class PureTrayContext : ApplicationContext
         });
     }
 
+    private string ResolveHardwareId(ControllerSlot c) => ResolveHardwareId(c.Id);
+
     private static string ShortTag(string hwId)
     {
         string clean = hwId.Replace(":", string.Empty);
@@ -336,9 +377,109 @@ internal sealed class PureTrayContext : ApplicationContext
         return $"{model} [{ShortTag(hwId)}]";
     }
 
+    private bool GetEffectiveSpeaker(string? hwId)
+    {
+        if (!settings.SpeakerEnabled) return false;
+        if (!string.IsNullOrEmpty(hwId) && speakerOverrides.TryGetValue(hwId, out bool enabled)) return enabled;
+        return true;
+    }
+
+    private bool GetEffectiveMic(string? hwId)
+    {
+        if (!settings.MicEnabled) return false;
+        if (!string.IsNullOrEmpty(hwId) && micOverrides.TryGetValue(hwId, out bool enabled)) return enabled;
+        return true;
+    }
+
+    private bool IsSlotMicMuted(string? hwId)
+    {
+        if (!string.IsNullOrEmpty(hwId) && micMutedByHwId.TryGetValue(hwId, out bool muted)) return muted;
+        return micMuted;
+    }
+
+    private void PersistSettings()
+    {
+        settings = settings with
+        {
+            ControllerNames = new Dictionary<string, string>(controllerNames, StringComparer.OrdinalIgnoreCase),
+            ControllerSpeakerOverrides = new Dictionary<string, bool>(speakerOverrides, StringComparer.OrdinalIgnoreCase),
+            ControllerMicOverrides = new Dictionary<string, bool>(micOverrides, StringComparer.OrdinalIgnoreCase),
+            ControllerMicMuted = new Dictionary<string, bool>(micMutedByHwId, StringComparer.OrdinalIgnoreCase)
+        };
+        SaveSettings(settings);
+    }
+
+    private void ApplyAudioForSlot(int slotNumber, string? hwId)
+    {
+        BridgeHost host = manager.Host(slotNumber);
+        host.ApplySpeaker(MakeSpeakerSettings(GetEffectiveSpeaker(hwId)));
+        host.ApplyMic(MakeMicSettings(GetEffectiveMic(hwId), IsSlotMicMuted(hwId)));
+    }
+
+    private void ApplyAudioToAllHosts()
+    {
+        IReadOnlyList<ControllerSlot> slots = manager.Controllers;
+        var slotHwMap = new Dictionary<int, string>();
+        foreach (ControllerSlot c in slots)
+        {
+            slotHwMap[c.Slot] = ResolveHardwareId(c);
+        }
+        _ = Task.Run(() =>
+        {
+            for (int slot = 1; slot <= BridgeManager.MaxControllers; slot++)
+            {
+                slotHwMap.TryGetValue(slot, out string? hwId);
+                ApplyAudioForSlot(slot, hwId);
+            }
+        });
+    }
+
+    private void OnSlotSpeakerClicked(int index)
+    {
+        if (exiting || !settings.SpeakerEnabled || index < 0 || index >= slotMenus.Length)
+        {
+            return;
+        }
+        SlotMenuGroup g = slotMenus[index];
+        if (string.IsNullOrEmpty(g.HardwareId))
+        {
+            return;
+        }
+        string hwId = g.HardwareId;
+        int slotNum = g.SlotNumber;
+        bool next = !GetEffectiveSpeaker(hwId);
+        speakerOverrides[hwId] = next;
+        PersistSettings();
+        WriteLog($"P{slotNum} ({hwId}): speaker -> {next}");
+        _ = Task.Run(() => manager.Host(slotNum).ApplySpeaker(MakeSpeakerSettings(next)));
+        uiDirty = true;
+    }
+
+    private void OnSlotMicClicked(int index)
+    {
+        if (exiting || !settings.MicEnabled || index < 0 || index >= slotMenus.Length)
+        {
+            return;
+        }
+        SlotMenuGroup g = slotMenus[index];
+        if (string.IsNullOrEmpty(g.HardwareId))
+        {
+            return;
+        }
+        string hwId = g.HardwareId;
+        int slotNum = g.SlotNumber;
+        bool next = !GetEffectiveMic(hwId);
+        micOverrides[hwId] = next;
+        bool muted = IsSlotMicMuted(hwId);
+        PersistSettings();
+        WriteLog($"P{slotNum} ({hwId}): mic -> {next} (muted={muted})");
+        _ = Task.Run(() => manager.Host(slotNum).ApplyMic(MakeMicSettings(next, muted)));
+        uiDirty = true;
+    }
+
     private void OnSlotPauseClicked(int index)
     {
-        if (exiting || paused || index < 0 || index >= slotMenus.Length)
+        if (exiting || paused || resettingUsb || index < 0 || index >= slotMenus.Length)
         {
             return;
         }
@@ -352,17 +493,11 @@ internal sealed class PureTrayContext : ApplicationContext
 
     private async Task ToggleControllerPauseAsync(string instanceId, string? devicePath, string hwId, int slotNumber)
     {
-        if (exiting)
-        {
-            return;
-        }
+        if (exiting) return;
         await opGate.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (paused || exiting)
-            {
-                return;
-            }
+            if (paused || resettingUsb || exiting) return;
             bool nowPaused = !manager.IsControllerPaused(instanceId);
             WriteLog($"P{slotNumber} ({hwId}): {(nowPaused ? "pausing (freeing controller)" : "resuming")}");
             await manager.SetControllerPausedAsync(instanceId, nowPaused).ConfigureAwait(false);
@@ -445,8 +580,7 @@ internal sealed class PureTrayContext : ApplicationContext
                         controllerNames[hwId] = next;
                         WriteLog($"P{slotNum} ({hwId}): renamed -> {next}");
                     }
-                    settings = settings with { ControllerNames = new Dictionary<string, string>(controllerNames, StringComparer.OrdinalIgnoreCase) };
-                    SaveSettings(settings);
+                    PersistSettings();
                     uiDirty = true;
                     RefreshUi();
                 }
@@ -460,21 +594,35 @@ internal sealed class PureTrayContext : ApplicationContext
 
     private void OnMicButtonPressed(int slot)
     {
-        if (!settings.MicEnabled)
+        string? hwId = null;
+        foreach (ControllerSlot c in manager.Controllers)
+        {
+            if (c.Slot == slot)
+            {
+                hwId = ResolveHardwareId(c);
+                break;
+            }
+        }
+        if (!GetEffectiveMic(hwId))
         {
             return;
         }
-        micMuted = !micMuted;
-        SaveMicMuted(micMuted);
-        WriteLog($"P{slot}: mic button pressed -> muted={micMuted}");
-        MicSettings m = MakeMicSettings(settings.MicEnabled, micMuted);
-        _ = Task.Run(() =>
+
+        bool nextMuted = !IsSlotMicMuted(hwId);
+        if (!string.IsNullOrEmpty(hwId))
         {
-            foreach (BridgeHost host in manager.Hosts)
-            {
-                host.ApplyMic(m);
-            }
-        });
+            micMutedByHwId[hwId] = nextMuted;
+            PersistSettings();
+        }
+        else
+        {
+            micMuted = nextMuted;
+            SaveMicMuted(nextMuted);
+        }
+
+        WriteLog($"P{slot} ({hwId ?? "default"}): mic button pressed -> muted={nextMuted}");
+        MicSettings m = MakeMicSettings(true, nextMuted);
+        _ = Task.Run(() => manager.Host(slot).ApplyMic(m));
         uiDirty = true;
     }
 
@@ -483,7 +631,7 @@ internal sealed class PureTrayContext : ApplicationContext
         await opGate.WaitAsync().ConfigureAwait(false);
         try
         {
-            WriteLog($"starting (speaker={settings.SpeakerEnabled}, mic={settings.MicEnabled})");
+            WriteLog($"starting v{Program.AppVersion} (speaker={settings.SpeakerEnabled}, mic={settings.MicEnabled})");
             try
             {
                 await manager.CleanupStaleAsync().ConfigureAwait(false);
@@ -507,6 +655,7 @@ internal sealed class PureTrayContext : ApplicationContext
             }
 
             await StartBridgeCoreAsync().ConfigureAwait(false);
+            ApplyAudioToAllHosts();
             manager.StartWatching(TimeSpan.FromSeconds(2));
         }
         catch (Exception e)
@@ -579,19 +728,28 @@ internal sealed class PureTrayContext : ApplicationContext
 
     private async Task OnControllerOpenedAsync(HidDevice device, CancellationToken cancel)
     {
-        if (!hidHide.IsInstalled)
-        {
-            return;
-        }
         string? id = DeviceInstance.FromInterfacePath(device.Path);
-        if (id == null)
+        if (id != null)
+        {
+            string hwId = ResolveHardwareId(id);
+            foreach (ControllerSlot c in manager.Controllers)
+            {
+                if (string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase))
+                {
+                    ApplyAudioForSlot(c.Slot, hwId);
+                    break;
+                }
+            }
+        }
+
+        if (!hidHide.IsInstalled || id == null)
         {
             return;
         }
         await hidingGate.WaitAsync(cancel).ConfigureAwait(false);
         try
         {
-            if (paused || exiting || manager.IsControllerPaused(id))
+            if (paused || resettingUsb || exiting || manager.IsControllerPaused(id))
             {
                 return;
             }
@@ -616,17 +774,16 @@ internal sealed class PureTrayContext : ApplicationContext
 
     private async Task TogglePauseAsync()
     {
-        if (exiting)
-        {
-            return;
-        }
+        if (exiting || resettingUsb) return;
         await opGate.WaitAsync().ConfigureAwait(false);
         try
         {
+            if (resettingUsb || exiting) return;
             if (paused)
             {
                 WriteLog("resuming bridge");
                 await StartBridgeCoreAsync().ConfigureAwait(false);
+                ApplyAudioToAllHosts();
             }
             else
             {
@@ -645,20 +802,76 @@ internal sealed class PureTrayContext : ApplicationContext
         }
     }
 
+    private async Task ResetVirtualUsbAsync()
+    {
+        if (exiting || resettingUsb) return;
+        await opGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (exiting) return;
+            resettingUsb = true;
+            uiDirty = true;
+
+            WriteLog("resetting virtual USB controller (ROOT\\USB\\0000)");
+            bool wasPaused = paused;
+            if (!wasPaused)
+            {
+                await StopBridgeCoreAsync("reset virtual USB").ConfigureAwait(false);
+            }
+
+            bool restarted = false;
+            try
+            {
+                var psi = new ProcessStartInfo("pnputil.exe", "/restart-device \"ROOT\\USB\\0000\"")
+                {
+                    UseShellExecute = true,
+                    Verb = "runas",
+                    WindowStyle = ProcessWindowStyle.Hidden
+                };
+                using Process? proc = Process.Start(psi);
+                if (proc != null)
+                {
+                    await proc.WaitForExitAsync().ConfigureAwait(false);
+                    restarted = proc.ExitCode == 0;
+                    WriteLog($"pnputil restart-device exit code: {proc.ExitCode}");
+                }
+            }
+            catch (Win32Exception e)
+            {
+                WriteLog($"virtual USB reset cancelled or failed: {e.Message}");
+            }
+
+            if (restarted)
+            {
+                await Task.Delay(2500).ConfigureAwait(false);
+            }
+
+            if (!wasPaused && !exiting)
+            {
+                await StartBridgeCoreAsync().ConfigureAwait(false);
+                ApplyAudioToAllHosts();
+            }
+        }
+        catch (Exception e)
+        {
+            WriteLog($"reset virtual USB error: {e.Message}");
+        }
+        finally
+        {
+            resettingUsb = false;
+            uiDirty = true;
+            opGate.Release();
+        }
+    }
+
     private void ToggleSpeaker()
     {
         settings = settings with { SpeakerEnabled = !settings.SpeakerEnabled };
         speakerItem.Checked = settings.SpeakerEnabled;
         SaveSettings(settings);
-        WriteLog($"speaker -> {settings.SpeakerEnabled}");
-        SpeakerSettings s = MakeSpeakerSettings(settings.SpeakerEnabled);
-        _ = Task.Run(() =>
-        {
-            foreach (BridgeHost host in manager.Hosts)
-            {
-                host.ApplySpeaker(s);
-            }
-        });
+        WriteLog($"global speaker -> {settings.SpeakerEnabled}");
+        ApplyAudioToAllHosts();
+        uiDirty = true;
     }
 
     private void ToggleMic()
@@ -671,18 +884,10 @@ internal sealed class PureTrayContext : ApplicationContext
         }
         micItem.Checked = settings.MicEnabled;
         SaveSettings(settings);
-        WriteLog($"mic -> {settings.MicEnabled} (muted={micMuted})");
-        MicSettings m = MakeMicSettings(settings.MicEnabled, micMuted);
-        _ = Task.Run(() =>
-        {
-            foreach (BridgeHost host in manager.Hosts)
-            {
-                host.ApplyMic(m);
-            }
-        });
+        WriteLog($"global mic -> {settings.MicEnabled}");
+        ApplyAudioToAllHosts();
         uiDirty = true;
     }
-
 
     private void RefreshUi()
     {
@@ -692,7 +897,11 @@ internal sealed class PureTrayContext : ApplicationContext
         }
         uiDirty = false;
 
-        micItem.Text = settings.MicEnabled && micMuted ? "Controller Microphone (Muted)" : "Controller Microphone";
+        resetUsbItem.Enabled = !resettingUsb;
+        resetUsbItem.Text = resettingUsb ? "Resetting Virtual USB..." : "Reset Virtual USB";
+        pauseItem.Enabled = !resettingUsb;
+        speakerItem.Checked = settings.SpeakerEnabled;
+        micItem.Checked = settings.MicEnabled;
 
         IReadOnlyList<ControllerSlot> slots = manager.Controllers;
         int runningCount = 0;
@@ -710,7 +919,7 @@ internal sealed class PureTrayContext : ApplicationContext
             ControllerSlot c = slots[i];
             BridgeStatus st = c.Host.Status;
             bool slotPaused = manager.IsControllerPaused(c.Id);
-            if (!paused && !slotPaused && st.State == BridgeState.Running)
+            if (!paused && !resettingUsb && !slotPaused && st.State == BridgeState.Running)
             {
                 runningCount++;
             }
@@ -723,15 +932,15 @@ internal sealed class PureTrayContext : ApplicationContext
             string displayName = GetDisplayName(c, hwId);
             string defaultName = $"{(c.Device.IsEdge ? "DualSense Edge" : "DualSense")} [{ShortTag(hwId)}]";
 
-            string stateText = paused || slotPaused ? "Paused" : st.State switch
+            string stateText = resettingUsb ? "Resetting USB..." : (paused || slotPaused ? "Paused" : st.State switch
             {
                 BridgeState.Running => "Connected",
                 BridgeState.Connecting => "Connecting...",
                 BridgeState.WaitingForController => "Waiting...",
                 BridgeState.Error => $"Error ({st.LastError})",
                 _ => "Stopped"
-            };
-            string batText = paused || slotPaused ? string.Empty : FormatBattery(st.Battery);
+            });
+            string batText = paused || resettingUsb || slotPaused ? string.Empty : FormatBattery(st.Battery);
 
             SlotMenuGroup g = slotMenus[i];
             g.InstanceId = c.Id;
@@ -740,35 +949,55 @@ internal sealed class PureTrayContext : ApplicationContext
             g.DefaultName = defaultName;
             g.SlotNumber = c.Slot;
             g.Root.Text = $"P{c.Slot}: {displayName} - {stateText}{batText}";
-            g.Root.Tag = slotPaused || paused ? "slot-paused" : (st.State == BridgeState.Running ? "slot-connected" : "slot-waiting");
+            g.Root.Tag = resettingUsb || slotPaused || paused ? "slot-paused" : (st.State == BridgeState.Running ? "slot-connected" : "slot-waiting");
             g.Root.Visible = true;
             g.IdItem.Text = $"ID: {hwId}";
-            g.PauseItem.Enabled = !paused;
+            g.PauseItem.Enabled = !paused && !resettingUsb;
             g.PauseItem.Text = paused ? "Global Pause Active" : (slotPaused ? "Resume Controller" : "Pause Controller");
+
+            bool effSpeaker = GetEffectiveSpeaker(hwId);
+            g.SpeakerItem.Enabled = settings.SpeakerEnabled;
+            g.SpeakerItem.Checked = effSpeaker;
+            g.SpeakerItem.Text = settings.SpeakerEnabled ? "Speaker" : "Speaker (Global Off)";
+
+            bool effMic = GetEffectiveMic(hwId);
+            bool slotMuted = IsSlotMicMuted(hwId);
+            g.MicItem.Enabled = settings.MicEnabled;
+            g.MicItem.Checked = effMic;
+            g.MicItem.Text = !settings.MicEnabled
+                ? "Microphone (Global Off)"
+                : (effMic && slotMuted ? "Microphone (Muted)" : "Microphone");
         }
 
-        if (paused)
+        string ver = $"PureSense v{Program.AppVersion}";
+        if (resettingUsb)
         {
-            headerItem.Text = "PureSense - Paused (Controllers Free)";
+            headerItem.Text = $"{ver} - Resetting Virtual USB...";
+            trayIcon.Icon = iconPaused;
+            trayIcon.Text = TruncateTooltip($"{ver} - Resetting USB");
+        }
+        else if (paused)
+        {
+            headerItem.Text = $"{ver} - Paused (Controllers Free)";
             pauseItem.Text = "Resume All";
             trayIcon.Icon = iconPaused;
-            trayIcon.Text = "PureSense - Paused";
+            trayIcon.Text = TruncateTooltip($"{ver} - Paused");
         }
         else if (runningCount > 0)
         {
             string baseSuffix = runningCount == 1 ? "1 DualSense active" : $"{runningCount} DualSense active";
             string suffix = individualPausedCount > 0 ? $"{baseSuffix} ({individualPausedCount} paused)" : baseSuffix;
-            headerItem.Text = $"PureSense - {suffix}";
+            headerItem.Text = $"{ver} - {suffix}";
             pauseItem.Text = "Pause All (Free Controllers)";
             trayIcon.Icon = iconActive;
-            trayIcon.Text = TruncateTooltip($"PureSense - {suffix}");
+            trayIcon.Text = TruncateTooltip($"{ver} - {suffix}");
         }
         else if (slots.Count > 0 && individualPausedCount == slots.Count)
         {
-            headerItem.Text = "PureSense - All Controllers Paused";
+            headerItem.Text = $"{ver} - All Controllers Paused";
             pauseItem.Text = "Pause All (Free Controllers)";
             trayIcon.Icon = iconPaused;
-            trayIcon.Text = "PureSense - All Controllers Paused";
+            trayIcon.Text = TruncateTooltip($"{ver} - All Paused");
         }
         else
         {
@@ -778,24 +1007,18 @@ internal sealed class PureTrayContext : ApplicationContext
                 statusFallbackItem.Text = $"Status: {primaryStatus.LastError}";
                 statusFallbackItem.Visible = true;
             }
-            headerItem.Text = "PureSense - Waiting for controller...";
+            headerItem.Text = $"{ver} - Waiting for controller...";
             pauseItem.Text = "Pause All (Free Controllers)";
             trayIcon.Icon = iconWaiting;
-            trayIcon.Text = "PureSense - Waiting for DualSense";
+            trayIcon.Text = TruncateTooltip($"{ver} - Waiting for DualSense");
         }
     }
 
     private static string FormatBattery(BatteryStatus? battery)
     {
-        if (battery is not { } b)
-        {
-            return string.Empty;
-        }
+        if (battery is not { } b) return string.Empty;
         bool charging = b.State == ChargeState.Charging;
-        if (b.LevelKnown)
-        {
-            return charging ? $" (Charging {b.Percent}%)" : $" ({b.Percent}%)";
-        }
+        if (b.LevelKnown) return charging ? $" (Charging {b.Percent}%)" : $" ({b.Percent}%)";
         return charging ? " (Charging)" : string.Empty;
     }
 
@@ -805,11 +1028,7 @@ internal sealed class PureTrayContext : ApplicationContext
     private void OnSessionEnding(object? sender, SessionEndingEventArgs e)
     {
         if (exiting) return;
-        try
-        {
-            ShutdownAsync(fromSessionEnding: true).Wait(TimeSpan.FromSeconds(4));
-        }
-        catch { }
+        try { ShutdownAsync(fromSessionEnding: true).Wait(TimeSpan.FromSeconds(4)); } catch { }
     }
 
     private async Task ShutdownAsync(bool fromSessionEnding)
@@ -838,10 +1057,7 @@ internal sealed class PureTrayContext : ApplicationContext
                 {
                     HidingSession? session = hidingSession;
                     hidingSession = null;
-                    if (session != null)
-                    {
-                        await session.DisposeAsync().ConfigureAwait(false);
-                    }
+                    if (session != null) await session.DisposeAsync().ConfigureAwait(false);
                     await EarlyAppRegistration.ReleaseAsync(hidHide, hidingStore).ConfigureAwait(false);
                 }
                 catch (HidHideException e)

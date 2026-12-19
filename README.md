@@ -64,3 +64,9 @@ Also made possible by:
 - **[HidHide](https://github.com/nefarius/HidHide)** by Nefarius Software Solutions
 
 This project is licensed under the **GNU General Public License v3.0 or later (GPL-3.0-or-later)** — see the [LICENSE](LICENSE) file for full details.
+
+## Support
+
+PureSense is free and open-source (GPL-3.0) and will stay that way. If it made wireless DualSense play nicer on your PC, you can buy me a coffee here:
+
+- [Support on Ko-fi](https://ko-fi.com/b3ndixdev)

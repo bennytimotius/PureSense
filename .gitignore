@@ -11,3 +11,8 @@ dist/
 *.orig
 *.bak
 *.log
+
+publish/
+*.pdb
+puresense-settings.json
+drivers-reboot.flag
