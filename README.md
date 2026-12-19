@@ -27,7 +27,7 @@
 
 <p align="center">
   <a href="https://www.reddit.com/r/Dualsense/comments/1yohnaq/got_my_dualsense_2_weeks_ago_fell_in_love_with/">
-    Watch 2 wireless DualSense controllers running Sackboy with working speakers (Reddit demo)
+    ▶️ Watch 2 wireless DualSense controllers running Sackboy with working speakers (Reddit demo)
   </a>
 </p>
 

@@ -1438,6 +1438,7 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
             if (e.Item.Selected && e.Item.Enabled)
             {
                 bool isKofi = e.Item.Tag as string == "kofi";
+                bool isDanger = (e.Item.Tag as string == "danger") || string.Equals(e.Item.Text, "Exit", System.StringComparison.OrdinalIgnoreCase);
                 int kMaxW = e.ToolStrip != null ? e.ToolStrip.ClientSize.Width : e.Item.Width;
                 int kLeft = System.Math.Max(2, 5 - e.Item.Bounds.X);
                 int kRight = System.Math.Min(e.Item.Width - 2, kMaxW - 6 - e.Item.Bounds.X);
@@ -1455,10 +1456,14 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
                     e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                     var fillColor = isKofi
                         ? System.Drawing.Color.FromArgb(78, 46, 28)
-                        : System.Drawing.Color.FromArgb(26, 39, 64);
+                        : isDanger
+                            ? System.Drawing.Color.FromArgb(68, 24, 30)
+                            : System.Drawing.Color.FromArgb(26, 39, 64);
                     var penColor = isKofi
                         ? System.Drawing.Color.FromArgb(168, 114, 72)
-                        : System.Drawing.Color.FromArgb(56, 94, 142);
+                        : isDanger
+                            ? System.Drawing.Color.FromArgb(165, 58, 68)
+                            : System.Drawing.Color.FromArgb(56, 94, 142);
                     using (var kFill = new System.Drawing.SolidBrush(fillColor))
                         e.Graphics.FillPath(kFill, kPath);
                     using (var kPen = new System.Drawing.Pen(penColor, 1f))
