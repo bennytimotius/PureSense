@@ -149,6 +149,30 @@ try {
         throw "Expected installer not found at $setupExe"
     }
 
+    # 4b. Auto-updating installed PureSense so you can test right away
+    Write-Host "`nUpdating & restarting local installed PureSense..." -ForegroundColor Cyan
+    $prev = $ErrorActionPreference; $ErrorActionPreference = "Continue"
+    taskkill.exe /F /T /IM PureSense.exe 2>$null | Out-Null
+    $ErrorActionPreference = $prev
+    for ($w = 0; $w -lt 15; $w++) {
+        if (-not (Get-Process -Name "PureSense" -ErrorAction SilentlyContinue)) { break }
+        Start-Sleep -Milliseconds 500
+    }
+    Start-Sleep -Seconds 1
+    $installDir = "$env:LOCALAPPDATA\Programs\PureSense"
+    if (-not (Test-Path $installDir)) { New-Item -ItemType Directory -Path $installDir | Out-Null }
+    $copied = $false
+    for ($try = 1; $try -le 5; $try++) {
+        try {
+            Copy-Item (Join-Path $publishDir "*") -Destination $installDir -Recurse -Force
+            $copied = $true
+            break
+        } catch {
+            if ($try -eq 5) { throw }
+            Start-Sleep -Seconds 1
+        }
+    }
+    Start-Process -FilePath (Join-Path $installDir "PureSense.exe")
     # 5. Link local folder to GitHub on first run (keeps all local files intact)
     Write-Host "`n[3/4] Syncing source code with GitHub..." -ForegroundColor Cyan
     $branch = "main"
@@ -272,7 +296,7 @@ try {
         Write-Host "Release $tagName updated automatically!" -ForegroundColor Green
     } else {
         Write-Host "Source code and tag $tagName pushed!" -ForegroundColor Green
-        Write-Host "Upload this file manually to GitHub Release $tagName:" -ForegroundColor Yellow
+        Write-Host "Upload this file manually to GitHub Release ${tagName}:" -ForegroundColor Yellow
         Write-Host "  $setupExe"
         Write-Host "  https://github.com/bennytimotius/PureSense/releases"
     }

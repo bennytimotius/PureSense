@@ -246,8 +246,9 @@ internal sealed class PureTrayContext : ApplicationContext
         startupItem.Checked = IsStartWithWindows();
         resetUsbItem = MakeItem("Reset Virtual USB", (_, _) => _ = ResetVirtualUsbAsync());
         var logsItem = MakeItem("Open Log Folder", (_, _) => OpenLogFolder());
-        var kofiItem = MakeItem("\u2615 Support on Ko-fi...", (_, _) => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://ko-fi.com/b3ndixdev") { UseShellExecute = true }); } catch { } });
-        kofiItem.ForeColor = System.Drawing.Color.FromArgb(255, 198, 109);
+        var kofiItem = MakeItem("Support on Ko-fi \u2615", (_, _) => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://ko-fi.com/b3ndixdev") { UseShellExecute = true }); } catch { } });
+        kofiItem.Tag = "kofi";
+        kofiItem.ForeColor = System.Drawing.Color.FromArgb(232, 195, 148);
         var exitItem = MakeItem("Exit", (_, _) => _ = ShutdownAsync(fromSessionEnding: false));
 
         menu.Items.Add(pauseItem);
@@ -1434,6 +1435,32 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
 
     protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
     {
+            // puresense-kofi-bg
+            if (e.Item.Tag as string == "kofi")
+            {
+                if (e.Item.Selected && e.Item.Enabled)
+                {
+                    var kRect = new System.Drawing.Rectangle(4, 1, e.Item.Width - 8, e.Item.Height - 2);
+                    int kr = 6, kd = kr * 2;
+                    if (kRect.Width > kd && kRect.Height > kd)
+                    {
+                        using var kPath = new System.Drawing.Drawing2D.GraphicsPath();
+                        kPath.AddArc(kRect.X, kRect.Y, kd, kd, 180, 90);
+                        kPath.AddArc(kRect.Right - kd, kRect.Y, kd, kd, 270, 90);
+                        kPath.AddArc(kRect.Right - kd, kRect.Bottom - kd, kd, kd, 0, 90);
+                        kPath.AddArc(kRect.X, kRect.Bottom - kd, kd, kd, 90, 90);
+                        kPath.CloseFigure();
+                        var kPrev = e.Graphics.SmoothingMode;
+                        e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                        using (var kFill = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(78, 46, 28)))
+                            e.Graphics.FillPath(kFill, kPath);
+                        using (var kPen = new System.Drawing.Pen(System.Drawing.Color.FromArgb(168, 114, 72), 1f))
+                            e.Graphics.DrawPath(kPen, kPath);
+                        e.Graphics.SmoothingMode = kPrev;
+                    }
+                }
+                return;
+            }
         if (!e.Item.Enabled || !e.Item.Selected) return;
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -1483,6 +1510,15 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
 
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
     {
+            // puresense-kofi-text
+            if (e.Item.Tag as string == "kofi")
+            {
+                e.TextColor = e.Item.Selected
+                    ? System.Drawing.Color.FromArgb(255, 226, 184)
+                    : System.Drawing.Color.FromArgb(232, 195, 148);
+                base.OnRenderItemText(e);
+                return;
+            }
         e.Graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
         string txt = e.Text ?? string.Empty;
         string? tag = e.Item.Tag as string;
