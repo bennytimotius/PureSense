@@ -1434,45 +1434,39 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
     }
 
     protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
-    {
-            // puresense-kofi-bg
-            if (e.Item.Tag as string == "kofi")
+        {
+            if (e.Item.Selected && e.Item.Enabled)
             {
-                if (e.Item.Selected && e.Item.Enabled)
+                bool isKofi = e.Item.Tag as string == "kofi";
+                int kMaxW = e.ToolStrip != null ? e.ToolStrip.ClientSize.Width : e.Item.Width;
+                int kLeft = System.Math.Max(2, 5 - e.Item.Bounds.X);
+                int kRight = System.Math.Min(e.Item.Width - 2, kMaxW - 6 - e.Item.Bounds.X);
+                var kRect = new System.Drawing.Rectangle(kLeft, 1, kRight - kLeft, e.Item.Height - 2);
+                int kr = 6, kd = kr * 2;
+                if (kRect.Width > kd && kRect.Height > kd)
                 {
-                    int kMaxW = e.ToolStrip != null ? e.ToolStrip.ClientSize.Width : e.Item.Width; int kLeft = System.Math.Max(2, 5 - e.Item.Bounds.X); int kRight = System.Math.Min(e.Item.Width - 2, kMaxW - 6 - e.Item.Bounds.X); var kRect = new System.Drawing.Rectangle(kLeft, 1, kRight - kLeft, e.Item.Height - 2);
-                    int kr = 6, kd = kr * 2;
-                    if (kRect.Width > kd && kRect.Height > kd)
-                    {
-                        using var kPath = new System.Drawing.Drawing2D.GraphicsPath();
-                        kPath.AddArc(kRect.X, kRect.Y, kd, kd, 180, 90);
-                        kPath.AddArc(kRect.Right - kd, kRect.Y, kd, kd, 270, 90);
-                        kPath.AddArc(kRect.Right - kd, kRect.Bottom - kd, kd, kd, 0, 90);
-                        kPath.AddArc(kRect.X, kRect.Bottom - kd, kd, kd, 90, 90);
-                        kPath.CloseFigure();
-                        var kPrev = e.Graphics.SmoothingMode;
-                        e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                        using (var kFill = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(78, 46, 28)))
-                            e.Graphics.FillPath(kFill, kPath);
-                        using (var kPen = new System.Drawing.Pen(System.Drawing.Color.FromArgb(168, 114, 72), 1f))
-                            e.Graphics.DrawPath(kPen, kPath);
-                        e.Graphics.SmoothingMode = kPrev;
-                    }
+                    using var kPath = new System.Drawing.Drawing2D.GraphicsPath();
+                    kPath.AddArc(kRect.X, kRect.Y, kd, kd, 180, 90);
+                    kPath.AddArc(kRect.Right - kd, kRect.Y, kd, kd, 270, 90);
+                    kPath.AddArc(kRect.Right - kd, kRect.Bottom - kd, kd, kd, 0, 90);
+                    kPath.AddArc(kRect.X, kRect.Bottom - kd, kd, kd, 90, 90);
+                    kPath.CloseFigure();
+                    var kPrev = e.Graphics.SmoothingMode;
+                    e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    var fillColor = isKofi
+                        ? System.Drawing.Color.FromArgb(78, 46, 28)
+                        : System.Drawing.Color.FromArgb(26, 39, 64);
+                    var penColor = isKofi
+                        ? System.Drawing.Color.FromArgb(168, 114, 72)
+                        : System.Drawing.Color.FromArgb(56, 94, 142);
+                    using (var kFill = new System.Drawing.SolidBrush(fillColor))
+                        e.Graphics.FillPath(kFill, kPath);
+                    using (var kPen = new System.Drawing.Pen(penColor, 1f))
+                        e.Graphics.DrawPath(kPen, kPath);
+                    e.Graphics.SmoothingMode = kPrev;
                 }
-                return;
             }
-        if (!e.Item.Enabled || !e.Item.Selected) return;
-        var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        var rect = new Rectangle(4, 1, e.Item.Width - 8, e.Item.Height - 2);
-        bool isExit = string.Equals(e.Item.Text, "Exit", StringComparison.OrdinalIgnoreCase);
-
-        using var path = RoundedRect(rect, 6);
-        using var fill = new SolidBrush(isExit ? ExitHoverFill : HoverFill);
-        using var pen = new Pen(isExit ? ExitHoverBorder : HoverBorder, 1f);
-        g.FillPath(fill, path);
-        g.DrawPath(pen, path);
-    }
+        }
 
     protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
     {
