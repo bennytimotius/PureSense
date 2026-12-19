@@ -10,9 +10,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/bennytimotius/PureSense/releases/latest">Download Installer (v1.0.0)</a> &bull;
+  <a href="https://github.com/bennytimotius/PureSense/releases/latest">Download Installer (v1.1.0)</a> &bull;
+  <a href="#preview">Preview</a> &bull;
   <a href="#features">Features</a> &bull;
-  <a href="#requirements">Requirements</a> &bull;
+  <a href="#installation">Installation</a> &bull;
   <a href="#credits--license">Credits &amp; License</a>
 </p>
 
@@ -26,29 +27,24 @@
 
 <p align="center">
   <a href="https://www.reddit.com/r/Dualsense/comments/1yohnaq/got_my_dualsense_2_weeks_ago_fell_in_love_with/">
-    ▶ Watch 2 wireless DualSense controllers running Sackboy with working speakers (Reddit demo)
+    Watch 2 wireless DualSense controllers running Sackboy with working speakers (Reddit demo)
   </a>
 </p>
 
 ## Features
-- **Pure 1:1 Wireless Passthrough (P1-P4):** Bridges up to 4 DualSense / DualSense Edge controllers over Bluetooth as native virtual USB DualSense controllers — no Xbox emulation, no mouse mode, no PS button interception.
+
+- **Pure 1:1 Wireless Passthrough (P1-P4):** Bridges up to 4 DualSense / DualSense Edge controllers over Bluetooth for free as native virtual USB DualSense controllers — no Xbox emulation, no mouse mode, no PS button interception.
 - **True Linear HD Haptics & Adaptive Triggers:** 100% 1:1 linear haptic conversion plus automatic native 0x31 hardware rumble passthrough so both PS5-native HD Haptics games and standard rumble games work seamlessly.
 - **Enhanced Controller Audio:** Boosted built-in controller speaker with untouched 3.5mm headphone jack output, Catmull-Rom cubic resampling, and Opus headroom/buffer fixes to prevent pops, static, and cut-off endings.
-- **Bluetooth Microphone & Authentic PS5 Mute LED:** Orange LED on = muted, off = live; remembers mute state across restarts, guards against shared Steam/game BT handles, and flushes mic-off cleanly on exit.
-- **Per-Controller Controls:** Hover any connected controller (P1-P4) in the tray menu to **Pause/Resume** just that controller (unhiding only that pad in HidHide) or **Rename** it permanently by its Bluetooth Hardware ID.
-- **Windows 11 Tray Experience:** Lightweight single-file tray app with rounded Windows 11 dark menus, smart anti-spam reconnect watchdog, and clean Start With Windows support.
-
-## Requirements
-
-Before using PureSense, make sure these two open-source drivers are installed on Windows 10/11 (64-bit):
-
-1. **[usbip-win2](https://github.com/vadimgrn/usbip-win2/releases)** — Virtual USB/IP host controller driver.
-2. **[HidHide](https://github.com/nefarius/HidHide/releases)** — Hides the raw Bluetooth DualSense from games so games don't see double inputs.
+- **Bluetooth Microphone & Authentic PS5 Mute LED:** Orange LED on = muted, off = live; remembers mute state per controller, guards against shared Steam/game BT handles, and flushes mic-off cleanly on exit.
+- **Per-Controller Controls:** Hover any connected controller (P1-P4) in the tray menu to **Pause/Resume** just that controller (unhiding only that pad in HidHide), **Rename** it permanently by Hardware ID, or toggle its **Speaker** and **Microphone** individually.
+- **One-Click Virtual USB Recovery:** Built-in **Reset Virtual USB** tray action restarts the USB/IP emulated host controller cleanly if a virtual pad ever gets stuck.
+- **Automatic Driver Setup:** The installer detects whether **[usbip-win2](https://github.com/vadimgrn/usbip-win2/releases)** and **[HidHide](https://github.com/nefarius/HidHide/releases)** are installed and automatically downloads &amp; installs whichever ones are missing.
 
 ## Installation
 
-1. Download **PureSense-Setup-1.0.0.exe** from the [Releases](https://github.com/bennytimotius/PureSense/releases/latest) page.
-2. Run the installer (installs per-user with optional **Start With Windows**).
+1. Download **PureSense-Setup-1.1.0.exe** from the [Releases](https://github.com/bennytimotius/PureSense/releases/latest) page.
+2. Run the installer. If **usbip-win2** or **HidHide** is missing, Setup automatically downloads and installs the latest official release via winget (with GitHub Releases fallback) and prompts for a restart when needed.
 3. Turn on your DualSense over Bluetooth — PureSense bridges it automatically from the system tray.
 
 ## Building from Source
@@ -56,7 +52,7 @@ Before using PureSense, make sure these two open-source drivers are installed on
 Requires **.NET 8 SDK** (Windows x64):
 
 ```powershell
-dotnet publish src\Kopru.PureTray\PureSense.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+dotnet publish src\Kopru.PureTray\PureSense.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish\PureSense
 ```
 
 ## Credits & License
