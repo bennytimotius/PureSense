@@ -24,6 +24,12 @@
   <img src="docs/puresense-tray.png" alt="PureSense Windows 11 Tray Menu" width="560" />
 </p>
 
+<p align="center">
+  <a href="https://www.reddit.com/r/Dualsense/comments/1yohnaq/got_my_dualsense_2_weeks_ago_fell_in_love_with/">
+    ▶ Watch 2 wireless DualSense controllers running Sackboy with working speakers (Reddit demo)
+  </a>
+</p>
+
 ## Features
 - **Pure 1:1 Wireless Passthrough (P1-P4):** Bridges up to 4 DualSense / DualSense Edge controllers over Bluetooth as native virtual USB DualSense controllers — no Xbox emulation, no mouse mode, no PS button interception.
 - **True Linear HD Haptics & Adaptive Triggers:** 100% 1:1 linear haptic conversion plus automatic native 0x31 hardware rumble passthrough so both PS5-native HD Haptics games and standard rumble games work seamlessly.
