@@ -1,15 +1,15 @@
 [Setup]
 AppId={{8F5E3B21-6A9C-4E1D-9B2A-7C4F1E8D5A30}
 AppName=PureSense
-AppVersion=1.2.0
-VersionInfoVersion=1.2.0.0
+AppVersion=1.2.1
+VersionInfoVersion=1.2.1.0
 AppPublisher=PureSense
 DefaultDirName={localappdata}\Programs\PureSense
 DefaultGroupName=PureSense
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=..\dist
-OutputBaseFilename=PureSense-Setup-1.2.0
+OutputBaseFilename=PureSense-Setup-1.2.1
 SetupIconFile=..\src\Kopru.PureTray\PureSense.ico
 UninstallDisplayIcon={app}\PureSense.exe
 LicenseFile=..\LICENSE
@@ -25,8 +25,9 @@ CloseApplicationsFilter=PureSense.exe
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
-Name: "installusbip"; Description: "Download and install usbip-win2 driver (required, not detected)"; GroupDescription: "Required drivers:"; Check: NeedUsbip
-Name: "installhidhide"; Description: "Download and install HidHide driver (required, not detected)"; GroupDescription: "Required drivers:"; Check: NeedHidHide
+Name: "installdotnet"; Description: "Download and install .NET 8 Desktop Runtime (required, not detected)"; GroupDescription: "Required components:"; Check: NeedDotNet8
+Name: "installusbip"; Description: "Download and install usbip-win2 driver (required, not detected)"; GroupDescription: "Required components:"; Check: NeedUsbip
+Name: "installhidhide"; Description: "Download and install HidHide driver (required, not detected)"; GroupDescription: "Required components:"; Check: NeedHidHide
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"; Flags: unchecked
 Name: "autostart"; Description: "Start PureSense automatically with Windows"; GroupDescription: "Startup:"
 
@@ -46,6 +47,27 @@ Filename: "{app}\PureSense.exe"; Description: "Launch PureSense"; Flags: nowait 
 var
   DriversRebootRequired: Boolean;
 
+function IsDotNet8DesktopInstalled(): Boolean;
+var
+  FindRec: TFindRec;
+begin
+  Result := False;
+  if FindFirst(ExpandConstant('{commonpf64}\dotnet\shared\Microsoft.WindowsDesktop.App\8.*'), FindRec) then
+  begin
+    try
+      repeat
+        if (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
+        begin
+          Result := True;
+          Break;
+        end;
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
+    end;
+  end;
+end;
+
 function IsUsbipInstalled(): Boolean;
 begin
   Result :=
@@ -60,6 +82,11 @@ begin
     FileExists(ExpandConstant('{commonpf64}\Nefarius Software Solutions\HidHide\x64\HidHideCLI.exe')) or
     FileExists(ExpandConstant('{commonpf32}\Nefarius Software Solutions\HidHide\x64\HidHideCLI.exe')) or
     RegKeyExists(HKEY_LOCAL_MACHINE, 'SYSTEM\CurrentControlSet\Services\HidHide');
+end;
+
+function NeedDotNet8(): Boolean;
+begin
+  Result := not IsDotNet8DesktopInstalled();
 end;
 
 function NeedUsbip(): Boolean;
@@ -93,24 +120,28 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  DoUsbip, DoHidHide: Boolean;
+  DoDotNet, DoUsbip, DoHidHide: Boolean;
   ScriptPath, FlagPath, Args: String;
-  ResultCode: Integer;
+  ResultCode, ShowCmd: Integer;
 begin
   if CurStep = ssPostInstall then
   begin
+    DoDotNet := NeedDotNet8() and WizardIsTaskSelected('installdotnet');
     DoUsbip := NeedUsbip() and WizardIsTaskSelected('installusbip');
     DoHidHide := NeedHidHide() and WizardIsTaskSelected('installhidhide');
-    if DoUsbip or DoHidHide then
+    if DoDotNet or DoUsbip or DoHidHide then
     begin
       ExtractTemporaryFile('install-drivers.ps1');
       ScriptPath := ExpandConstant('{tmp}\install-drivers.ps1');
       FlagPath := ExpandConstant('{tmp}\drivers-reboot.flag');
       Args := '-NoProfile -ExecutionPolicy Bypass -File "' + ScriptPath + '" -RebootFlagPath "' + FlagPath + '"';
+      if DoDotNet then Args := Args + ' -InstallDotNet';
       if DoUsbip then Args := Args + ' -InstallUsbip';
       if DoHidHide then Args := Args + ' -InstallHidHide';
-      WizardForm.StatusLabel.Caption := 'Installing required drivers...';
-      Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Args, '', SW_SHOW, ewWaitUntilTerminated, ResultCode);
+      WizardForm.StatusLabel.Caption := 'Installing required components...';
+      ShowCmd := SW_SHOW;
+      if WizardSilent() then ShowCmd := SW_HIDE;
+      Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Args, '', ShowCmd, ewWaitUntilTerminated, ResultCode);
       if FileExists(FlagPath) then
         DriversRebootRequired := True;
     end;

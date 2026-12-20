@@ -88,7 +88,8 @@ try {
         foreach ($tag in @(
             @{ Name = "Version"; Val = $Version },
             @{ Name = "AssemblyVersion"; Val = $version4 },
-            @{ Name = "FileVersion"; Val = $version4 }
+            @{ Name = "FileVersion"; Val = $version4 },
+            @{ Name = "InformationalVersion"; Val = $Version }
         )) {
             $pattern = "<$($tag.Name)>[^<]*</$($tag.Name)>"
             $replacement = "<$($tag.Name)>$($tag.Val)</$($tag.Name)>"
@@ -121,6 +122,13 @@ try {
         $iss = [regex]::Replace($iss, '(?m)^VersionInfoVersion=.*$', "VersionInfoVersion=$version4")
         $iss = [regex]::Replace($iss, '(?m)^OutputBaseFilename=.*$', "OutputBaseFilename=PureSense-Setup-$Version")
         Write-Utf8NoBom $issPath $iss
+    $readmePath = Join-Path $root "README.md"
+    if (Test-Path $readmePath) {
+        $rm = [System.IO.File]::ReadAllText($readmePath)
+        $rm = [regex]::Replace($rm, 'PureSense-Setup-\d+\.\d+\.\d+\.exe', "PureSense-Setup-$Version.exe")
+        $rm = [regex]::Replace($rm, 'Download Installer \(v\d+\.\d+\.\d+\)', "Download Installer (v$Version)")
+        Write-Utf8NoBom $readmePath $rm
+    }
     } else {
         throw "Could not find $issPath"
     }
@@ -133,9 +141,9 @@ try {
 
     Write-Host "`n[1/4] Publishing PureSense v$Version..." -ForegroundColor Cyan
     Run-Tool "dotnet publish" {
-        dotnet publish $csproj -c Release -r win-x64 --self-contained true `
+        dotnet publish $csproj -c Release -r win-x64 --self-contained false `
             -p:PublishSingleFile=true `
-            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:DebugType=none -p:DebugSymbols=false `
             -o $publishDir
     }
 

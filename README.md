@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/bennytimotius/PureSense/releases/latest">Download Installer (v1.2.0)</a> &bull;
+  <a href="https://github.com/bennytimotius/PureSense/releases/latest">Download Installer (v1.2.1)</a> &bull;
   <a href="#preview">Preview</a> &bull;
   <a href="#features">Features</a> &bull;
   <a href="#installation">Installation</a> &bull;
@@ -40,13 +40,13 @@
 - **Per-Controller Controls:** Hover any connected controller (P1-P4) in the tray menu to **Pause/Resume** just that controller (unhiding only that pad in HidHide), **Rename** it permanently by Hardware ID, toggle its **Speaker** and **Microphone** individually, or **Turn Off Controller** over Bluetooth.
 - **PS5-Style Auto Power Off:** Automatically powers off idle Bluetooth DualSense controllers individually using PS5 presets (**Don't Turn Off**, **After 10, 30, or 60 Minutes**) or a **Custom** idle timer (1-240 min).
 - **Automatic & One-Click Virtual USB Recovery:** Built-in Code 43 watchdog silently detects and recovers wedged virtual USB ports automatically, and notifies you if the one-click **Reset Virtual USB** tray action is needed.
-- **Automatic Driver Setup:** The installer detects whether **[usbip-win2](https://github.com/vadimgrn/usbip-win2/releases)** and **[HidHide](https://github.com/nefarius/HidHide/releases)** are installed and automatically downloads &amp; installs whichever ones are missing.
+- **Automatic Driver & Runtime Setup:** The installer detects whether **.NET 8 Desktop Runtime**, **[usbip-win2](https://github.com/vadimgrn/usbip-win2/releases)** and **[HidHide](https://github.com/nefarius/HidHide/releases)** are installed and automatically downloads &amp; installs whichever ones are missing.
 - **Silent In-App Updates:** Checks GitHub Releases automatically on startup with a tray notification, displays a formatted changelog inside the app, installs updates silently with automatic cleanup, and confirms once PureSense restarts.
 
 ## Installation
 
-1. Download **PureSense-Setup-1.2.0.exe** from the [Releases](https://github.com/bennytimotius/PureSense/releases/latest) page.
-2. Run the installer. If **usbip-win2** or **HidHide** is missing, Setup automatically downloads and installs the latest official release via winget (with GitHub Releases fallback) and prompts for a restart when needed.
+1. Download **PureSense-Setup-1.2.1.exe** from the [Releases](https://github.com/bennytimotius/PureSense/releases/latest) page.
+2. Run the installer. If **.NET 8 Desktop Runtime**, **usbip-win2**, or **HidHide** is missing, Setup automatically downloads and installs the latest official release via winget (with GitHub Releases fallback) and prompts for a restart when needed.
 3. Turn on your DualSense over Bluetooth — PureSense bridges it automatically from the system tray.
 
 ## Building from Source
@@ -54,7 +54,7 @@
 Requires **.NET 8 SDK** (Windows x64):
 
 ```powershell
-dotnet publish src\Kopru.PureTray\PureSense.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish\PureSense
+dotnet publish src\Kopru.PureTray\PureSense.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none -p:DebugSymbols=false -o publish\PureSense
 ```
 
 ## Credits & License
