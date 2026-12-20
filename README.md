@@ -33,17 +33,19 @@
 
 ## Features
 
-- **Pure 1:1 Wireless Passthrough (P1-P4):** Bridges up to 4 DualSense / DualSense Edge controllers over Bluetooth for free as native virtual USB DualSense controllers — no Xbox emulation, no mouse mode, no PS button interception.
+- **Pure 1:1 Wireless Passthrough (P1-P4):** Bridges up to 4 DualSense &amp; DualSense Edge controllers over Bluetooth for free as native virtual USB DualSense controllers — no Xbox emulation, no mouse mode, no PS button interception.
 - **True Linear HD Haptics & Adaptive Triggers:** 100% 1:1 linear haptic conversion plus automatic native 0x31 hardware rumble passthrough so both PS5-native HD Haptics games and standard rumble games work seamlessly.
 - **Enhanced Controller Audio:** Boosted built-in controller speaker with untouched 3.5mm headphone jack output, Catmull-Rom cubic resampling, and Opus headroom/buffer fixes to prevent pops, static, and cut-off endings.
 - **Bluetooth Microphone & Authentic PS5 Mute LED:** Orange LED on = muted, off = live; remembers mute state per controller, guards against shared Steam/game BT handles, and flushes mic-off cleanly on exit.
-- **Per-Controller Controls:** Hover any connected controller (P1-P4) in the tray menu to **Pause/Resume** just that controller (unhiding only that pad in HidHide), **Rename** it permanently by Hardware ID, or toggle its **Speaker** and **Microphone** individually.
-- **One-Click Virtual USB Recovery:** Built-in **Reset Virtual USB** tray action restarts the USB/IP emulated host controller cleanly if a virtual pad ever gets stuck.
+- **Per-Controller Controls:** Hover any connected controller (P1-P4) in the tray menu to **Pause/Resume** just that controller (unhiding only that pad in HidHide), **Rename** it permanently by Hardware ID, toggle its **Speaker** and **Microphone** individually, or **Turn Off Controller** over Bluetooth.
+- **PS5-Style Auto Power Off:** Automatically powers off idle Bluetooth DualSense controllers individually using PS5 presets (**Don't Turn Off**, **After 10, 30, or 60 Minutes**) or a **Custom** idle timer (1-240 min).
+- **Automatic & One-Click Virtual USB Recovery:** Built-in Code 43 watchdog silently detects and recovers wedged virtual USB ports automatically, and notifies you if the one-click **Reset Virtual USB** tray action is needed.
 - **Automatic Driver Setup:** The installer detects whether **[usbip-win2](https://github.com/vadimgrn/usbip-win2/releases)** and **[HidHide](https://github.com/nefarius/HidHide/releases)** are installed and automatically downloads &amp; installs whichever ones are missing.
+- **Silent In-App Updates:** Checks GitHub Releases automatically on startup with a tray notification, displays a formatted changelog inside the app, installs updates silently with automatic cleanup, and confirms once PureSense restarts.
 
 ## Installation
 
-1. Download **PureSense-Setup-1.1.0.exe** from the [Releases](https://github.com/bennytimotius/PureSense/releases/latest) page.
+1. Download **PureSense-Setup-1.2.0.exe** from the [Releases](https://github.com/bennytimotius/PureSense/releases/latest) page.
 2. Run the installer. If **usbip-win2** or **HidHide** is missing, Setup automatically downloads and installs the latest official release via winget (with GitHub Releases fallback) and prompts for a restart when needed.
 3. Turn on your DualSense over Bluetooth — PureSense bridges it automatically from the system tray.
 
@@ -65,7 +67,7 @@ Also made possible by:
 
 This project is licensed under the **GNU General Public License v3.0 or later (GPL-3.0-or-later)** — see the [LICENSE](LICENSE) file for full details.
 
-## Support ☕
+## Support 💜
 
 PureSense is free and open-source (GPL-3.0) and will stay that way. If it made wireless DualSense play nicer on your PC, you can support the project here:
 
