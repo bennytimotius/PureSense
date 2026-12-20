@@ -41,6 +41,7 @@ internal static class Program
         }
 
         ApplicationConfiguration.Initialize();
+        AppUpdater.SchedulePostUpdateCheck(Application.ProductVersion.Split('+')[0]);
         Application.Run(new PureTrayContext());
     }
 }
@@ -278,7 +279,7 @@ internal sealed class PureTrayContext : ApplicationContext
         resetUsbItem = MakeItem("Reset Virtual USB", (_, _) => _ = ResetVirtualUsbAsync());
         var logsItem = MakeItem("Open Log Folder", (_, _) => OpenLogFolder());
         updateItem = MakeItem("Check for Updates", (_, _) => _ = CheckForUpdatesAsync(userInitiated: true));
-        var kofiItem = MakeItem("Support PureSense", null);
+        var kofiItem = MakeItem("Support PureSense \uD83D\uDC9C", null);
         kofiItem.Tag = "support";
         if (kofiItem.DropDown is ToolStripDropDownMenu supDrop)
         {
@@ -1745,13 +1746,13 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
             // PureSense-Support-Bg-Start
             if (string.Equals(e.Item.Tag as string, "support", StringComparison.Ordinal))
             {
-                int sMaxW = e.ToolStrip?.ClientSize.Width ?? e.Item.Width;
-                int sLeft = Math.Max(2, 5 - e.Item.Bounds.X);
-                int sRight = Math.Min(e.Item.Width - 2, sMaxW - 6 - e.Item.Bounds.X);
-                int sW = Math.Max(10, sRight - sLeft);
-                int sH = Math.Max(10, e.Item.Height - 4);
                 if (e.Item.Selected && e.Item.Enabled)
                 {
+                    int sMaxW = e.ToolStrip?.ClientSize.Width ?? e.Item.Width;
+                    int sLeft = Math.Max(2, 5 - e.Item.Bounds.X);
+                    int sRight = Math.Min(e.Item.Width - 2, sMaxW - 6 - e.Item.Bounds.X);
+                    int sW = Math.Max(10, sRight - sLeft);
+                    int sH = Math.Max(10, e.Item.Height - 4);
                     var prevSmooth = e.Graphics.SmoothingMode;
                     e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                     int d = 10;
@@ -1766,22 +1767,6 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
                     using var pen = new Pen(Color.FromArgb(142, 108, 224), 1f);
                     e.Graphics.FillPath(fill, path);
                     e.Graphics.DrawPath(pen, path);
-                    e.Graphics.SmoothingMode = prevSmooth;
-                }
-                {
-                    var prevSmooth = e.Graphics.SmoothingMode;
-                    e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                    float cx = Math.Max(11f, 15f - e.Item.Bounds.X);
-                    float cy = e.Item.Height / 2f + 0.5f;
-                    float r = 5.2f;
-                    using var heart = new System.Drawing.Drawing2D.GraphicsPath();
-                    heart.AddBezier(cx, cy - 0.35f * r, cx + 0.55f * r, cy - 1.15f * r, cx + 1.35f * r, cy - 0.15f * r, cx, cy + 0.88f * r);
-                    heart.AddBezier(cx, cy + 0.88f * r, cx - 1.35f * r, cy - 0.15f * r, cx - 0.55f * r, cy - 1.15f * r, cx, cy - 0.35f * r);
-                    heart.CloseFigure();
-                    using var hFill = new SolidBrush(Color.FromArgb(48, 204, 174, 255));
-                    using var hPen = new Pen(Color.FromArgb(204, 174, 255), 1.35f);
-                    e.Graphics.FillPath(hFill, heart);
-                    e.Graphics.DrawPath(hPen, heart);
                     e.Graphics.SmoothingMode = prevSmooth;
                 }
                 return;
@@ -1913,16 +1898,20 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
 
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
     {
+            // PureSense-Support-Text-Start
+            if (string.Equals(e.Item.Tag as string, "support", StringComparison.Ordinal))
+            {
+                e.TextColor = Color.FromArgb(204, 174, 255);
+                base.OnRenderItemText(e);
+                return;
+            }
+            // PureSense-Support-Text-End
             // puresense-tako-update-text
             if (e.Item.Tag as string == "tako")
             {
                 e.TextColor = e.Item.Selected
                     ? System.Drawing.Color.FromArgb(255, 198, 226)
                     : System.Drawing.Color.FromArgb(245, 162, 204);
-                // PureSense-Support-Text-Start
-            if (string.Equals(e.Item.Tag as string, "support", StringComparison.Ordinal))
-                e.TextColor = Color.FromArgb(204, 174, 255);
-            // PureSense-Support-Text-End
             base.OnRenderItemText(e);
                 return;
             }
