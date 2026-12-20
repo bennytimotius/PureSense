@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory = $true)]
     [string]$Version,
-    [string]$Message = ""
+    [string]$Message = "",
+    [switch]$SkipLocalInstall
 )
 
 $ErrorActionPreference = "Stop"
@@ -158,6 +159,7 @@ try {
     }
 
     # 4b. Auto-updating installed PureSense so you can test right away
+    if (-not $SkipLocalInstall) {
     Write-Host "`nUpdating & restarting local installed PureSense..." -ForegroundColor Cyan
     $prev = $ErrorActionPreference; $ErrorActionPreference = "Continue"
     taskkill.exe /F /T /IM PureSense.exe 2>$null | Out-Null
@@ -181,6 +183,10 @@ try {
         }
     }
     Start-Process -FilePath (Join-Path $installDir "PureSense.exe")
+    } else {
+        Write-Host "
+Skipped local app update (-SkipLocalInstall)." -ForegroundColor Yellow
+    }
     # 5. Link local folder to GitHub on first run (keeps all local files intact)
     Write-Host "`n[3/4] Syncing source code with GitHub..." -ForegroundColor Cyan
     $branch = "main"

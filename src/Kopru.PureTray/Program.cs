@@ -29,7 +29,7 @@ internal sealed record PureSettings(
 
 internal static class Program
 {
-    internal const string AppVersion = "1.2.2";
+    internal const string AppVersion = "1.2.3";
 
     [STAThread]
     private static void Main()
@@ -251,6 +251,28 @@ internal sealed class PureTrayContext : ApplicationContext
         menu.Items.Add(new ToolStripSeparator());
 
         pauseItem = MakeItem("Pause All (Free Controllers)", (_, _) => _ = TogglePauseAsync());
+        var turnOffAllItem = MakeItem("Turn Off All Controllers", (_, _) => _ = PowerOffAllControllersAsync());
+        turnOffAllItem.Tag = "poweroff";
+        menu.Opening += (_, _) =>
+        {
+            bool anyConnected = false;
+            foreach (ToolStripItem ti in menu.Items)
+            {
+                if (ti is ToolStripMenuItem sm && sm.Visible && sm.HasDropDownItems)
+                {
+                    foreach (ToolStripItem sub in sm.DropDownItems)
+                    {
+                        if (string.Equals(sub.Tag as string, "poweroff", StringComparison.Ordinal) && sub.Enabled && sub.Visible)
+                        {
+                            anyConnected = true;
+                            break;
+                        }
+                    }
+                    if (anyConnected) break;
+                }
+            }
+            turnOffAllItem.Visible = anyConnected;
+        };
         speakerItem = MakeItem("Controller Speaker", (_, _) => ToggleSpeaker());
         speakerItem.Checked = settings.SpeakerEnabled;
         micItem = MakeItem("Controller Microphone", (_, _) => ToggleMic());
@@ -297,6 +319,7 @@ internal sealed class PureTrayContext : ApplicationContext
         var exitItem = MakeItem("Exit", (_, _) => _ = ShutdownAsync(fromSessionEnding: false));
 
         menu.Items.Add(pauseItem);
+        menu.Items.Add(turnOffAllItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(speakerItem);
         menu.Items.Add(micItem);
@@ -1334,6 +1357,22 @@ internal sealed class PureTrayContext : ApplicationContext
     private static string TruncateTooltip(string text) =>
         text.Length <= 63 ? text : text[..63];
 
+    private async Task PowerOffAllControllersAsync()
+    {
+        WriteLog("Powering off all controllers (tray menu)");
+        var tasks = new List<Task>();
+        for (int slot = 1; slot <= BridgeManager.MaxControllers; slot++)
+        {
+            int s = slot;
+            var host = manager.Host(s);
+            tasks.Add(Task.Run(async () =>
+            {
+                try { await host.PowerOffAsync("tray menu").ConfigureAwait(false); }
+                catch (Exception ex) { WriteLog($"P{s}: power off error: {ex.Message}"); }
+            }));
+        }
+        await Task.WhenAll(tasks).ConfigureAwait(false);
+    }
     private void OnSessionEnding(object? sender, SessionEndingEventArgs e)
     {
         if (exiting) return;
