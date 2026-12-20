@@ -29,7 +29,7 @@ internal sealed record PureSettings(
 
 internal static class Program
 {
-    internal const string AppVersion = "1.2.1";
+    internal const string AppVersion = "1.2.2";
 
     [STAThread]
     private static void Main()
@@ -1337,7 +1337,17 @@ internal sealed class PureTrayContext : ApplicationContext
     private void OnSessionEnding(object? sender, SessionEndingEventArgs e)
     {
         if (exiting) return;
-        try { ShutdownAsync(fromSessionEnding: true).Wait(TimeSpan.FromSeconds(4)); } catch { }
+        exiting = true;
+        SystemEvents.SessionEnding -= OnSessionEnding;
+        try { WriteLog($"session ending ({e.Reason})"); } catch { }
+        try
+        {
+            if (!ui.IsDisposed && ui.IsHandleCreated && ui.InvokeRequired)
+                ui.BeginInvoke(new Action(() => { try { uiTimer.Stop(); trayIcon.Visible = false; ExitThread(); } catch { } }));
+            else
+            { try { uiTimer.Stop(); trayIcon.Visible = false; ExitThread(); } catch { } }
+        }
+        catch { }
     }
 
     private async Task ShutdownAsync(bool fromSessionEnding)

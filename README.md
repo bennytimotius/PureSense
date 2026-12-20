@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/bennytimotius/PureSense/releases/latest">Download Installer (v1.2.1)</a> &bull;
+  <a href="https://github.com/bennytimotius/PureSense/releases/latest">Download Installer (v1.2.2)</a> &bull;
   <a href="#preview">Preview</a> &bull;
   <a href="#features">Features</a> &bull;
   <a href="#installation">Installation</a> &bull;
@@ -45,7 +45,7 @@
 
 ## Installation
 
-1. Download **PureSense-Setup-1.2.1.exe** from the [Releases](https://github.com/bennytimotius/PureSense/releases/latest) page.
+1. Download **PureSense-Setup-1.2.2.exe** from the [Releases](https://github.com/bennytimotius/PureSense/releases/latest) page.
 2. Run the installer. If **.NET 8 Desktop Runtime**, **usbip-win2**, or **HidHide** is missing, Setup automatically downloads and installs the latest official release via winget (with GitHub Releases fallback) and prompts for a restart when needed.
 3. Turn on your DualSense over Bluetooth — PureSense bridges it automatically from the system tray.
 
