@@ -29,7 +29,7 @@ internal sealed record PureSettings(
 
 internal static class Program
 {
-    internal const string AppVersion = "1.1.0";
+    internal const string AppVersion = "1.1.1";
 
     [STAThread]
     private static void Main()
@@ -262,6 +262,7 @@ internal sealed class PureTrayContext : ApplicationContext
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(kofiItem);
         menu.Items.Add(exitItem);
+        if (_usbWatchdogTimer == null) StartVirtualUsbWatchdog();
         menu.Opening += (_, _) => RefreshUi();
 
         trayIcon = new NotifyIcon
@@ -286,6 +287,94 @@ internal sealed class PureTrayContext : ApplicationContext
         _ = StartupAsync();
     }
 
+        private int _usbBadStreak;
+        private int _usbRecoverAttempts;
+        private System.DateTime _usbRunningSinceUtc = System.DateTime.MinValue;
+        private System.DateTime _usbLastRecoverUtc = System.DateTime.MinValue;
+        private bool _usbRecovering;
+        private System.Windows.Forms.Timer? _usbWatchdogTimer;
+
+        private void StartVirtualUsbWatchdog()
+        {
+            _usbWatchdogTimer = new System.Windows.Forms.Timer { Interval = 2500 };
+            _usbWatchdogTimer.Tick += async (_, _) =>
+            {
+                if (_usbRecovering) return;
+                try
+                {
+                    int runningCount = 0;
+                    foreach (var h in manager.Hosts)
+                    {
+                        if (h.State == Kopru.Core.Bridge.BridgeState.Running) runningCount++;
+                    }
+
+                    if (runningCount == 0)
+                    {
+                        _usbRunningSinceUtc = System.DateTime.MinValue;
+                        _usbBadStreak = 0;
+                        return;
+                    }
+
+                    var now = System.DateTime.UtcNow;
+                    if (_usbRunningSinceUtc == System.DateTime.MinValue)
+                    {
+                        _usbRunningSinceUtc = now;
+                        _usbBadStreak = 0;
+                        return;
+                    }
+
+                    if ((now - _usbRunningSinceUtc).TotalSeconds < 6.0)
+                        return;
+
+                    var report = await System.Threading.Tasks.Task.Run(Kopru.Core.Bridge.VirtualUsbHealth.Inspect);
+                    if (!report.RootFound)
+                        return;
+
+                    bool broken = report.HasProblem || report.HealthySonyCount < runningCount;
+                    if (!broken)
+                    {
+                        _usbBadStreak = 0;
+                        _usbRecoverAttempts = 0;
+                        return;
+                    }
+
+                    _usbBadStreak++;
+                    if (_usbBadStreak < 2)
+                        return;
+
+                    if (_usbRecoverAttempts >= 3 && (now - _usbLastRecoverUtc).TotalSeconds < 120.0)
+                        return;
+
+                    if ((now - _usbLastRecoverUtc).TotalSeconds < 15.0)
+                        return;
+
+                    _usbRecovering = true;
+                    _usbBadStreak = 0;
+                    _usbLastRecoverUtc = now;
+                    _usbRecoverAttempts++;
+
+                    WriteLog($"watchdog: virtual USB fault (problem={report.ProblemCode}, dev={report.ProblemDeviceId ?? "none"}, healthy={report.HealthySonyCount}/{runningCount}) -> auto-reconnecting");
+
+                    try
+                    {
+                        await StopBridgeCoreAsync("paused from tray").ConfigureAwait(false);
+                        await System.Threading.Tasks.Task.Delay(2000);
+                        await StartBridgeCoreAsync().ConfigureAwait(false);
+                        _usbRunningSinceUtc = System.DateTime.UtcNow;
+                    }
+                    finally
+                    {
+                        _usbRecovering = false;
+                    }
+                }
+                catch (System.Exception ex)
+                {
+                    WriteLog("watchdog error: " + ex.Message);
+                    _usbRecovering = false;
+                }
+            };
+            _usbWatchdogTimer.Start();
+        }
     private ToolStripMenuItem MakeItem(string text, EventHandler? onClick, bool enabled = true) =>
         new(text, null, onClick)
         {
