@@ -289,6 +289,7 @@ internal sealed class PureTrayContext : ApplicationContext
 
         private int _usbBadStreak;
         private int _usbRecoverAttempts;
+        private bool _usbWedgedNotified;
         private System.DateTime _usbRunningSinceUtc = System.DateTime.MinValue;
         private System.DateTime _usbLastRecoverUtc = System.DateTime.MinValue;
         private bool _usbRecovering;
@@ -335,6 +336,7 @@ internal sealed class PureTrayContext : ApplicationContext
                     {
                         _usbBadStreak = 0;
                         _usbRecoverAttempts = 0;
+                        _usbWedgedNotified = false;
                         return;
                     }
 
@@ -342,8 +344,17 @@ internal sealed class PureTrayContext : ApplicationContext
                     if (_usbBadStreak < 2)
                         return;
 
-                    if (_usbRecoverAttempts >= 3 && (now - _usbLastRecoverUtc).TotalSeconds < 120.0)
+                    // Try 1 silent soft reconnect; if Code 43 persists, hub is wedged -> stop looping and notify once
+                    if (_usbRecoverAttempts >= 1)
+                    {
+                        if (!_usbWedgedNotified)
+                        {
+                            _usbWedgedNotified = true;
+                            WriteLog($"watchdog: virtual USB hub wedged (problem={report.ProblemCode}, dev={report.ProblemDeviceId ?? "none"}) - click 'Reset Virtual USB' in tray");
+                    try { trayIcon.ShowBalloonTip(6000, "PureSense", "Virtual USB driver stuck (Code 43). Right-click PureSense and click 'Reset Virtual USB'.", System.Windows.Forms.ToolTipIcon.Warning); } catch { }
+                        }
                         return;
+                    }
 
                     if ((now - _usbLastRecoverUtc).TotalSeconds < 15.0)
                         return;
