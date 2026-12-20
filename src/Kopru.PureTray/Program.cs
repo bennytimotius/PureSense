@@ -258,11 +258,11 @@ internal sealed class PureTrayContext : ApplicationContext
             bool anyConnected = false;
             foreach (ToolStripItem ti in menu.Items)
             {
-                if (ti is ToolStripMenuItem sm && sm.Visible && sm.HasDropDownItems)
+                if (ti is ToolStripMenuItem sm && sm.Available && sm.HasDropDownItems)
                 {
                     foreach (ToolStripItem sub in sm.DropDownItems)
                     {
-                        if (string.Equals(sub.Tag as string, "poweroff", StringComparison.Ordinal) && sub.Enabled && sub.Visible)
+                        if (string.Equals(sub.Tag as string, "poweroff", StringComparison.Ordinal) && sub.Enabled && sub.Available)
                         {
                             anyConnected = true;
                             break;
@@ -271,7 +271,7 @@ internal sealed class PureTrayContext : ApplicationContext
                     if (anyConnected) break;
                 }
             }
-            turnOffAllItem.Visible = anyConnected;
+            turnOffAllItem.Available = anyConnected;
         };
         speakerItem = MakeItem("Controller Speaker", (_, _) => ToggleSpeaker());
         speakerItem.Checked = settings.SpeakerEnabled;
