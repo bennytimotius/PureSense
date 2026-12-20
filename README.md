@@ -10,8 +10,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/bennytimotius/PureSense/releases/latest">Download Installer (v1.2.2)</a> &bull;
+  <a href="https://github.com/bennytimotius/PureSense/releases/latest">Download Installer (v1.2.1)</a> &bull;
   <a href="#preview">Preview</a> &bull;
+  <a href="#why-puresense">Why PureSense?</a> &bull;
   <a href="#features">Features</a> &bull;
   <a href="#installation">Installation</a> &bull;
   <a href="#credits--license">Credits &amp; License</a>
@@ -31,6 +32,32 @@
   </a>
 </p>
 
+## Why PureSense?
+
+### The Problem
+On Windows, Sony and most PC games lock the best DualSense features — **true VCM HD Haptics, game-native Adaptive Triggers, the built-in controller speaker, the 3.5mm headphone jack, and the built-in microphone** — behind a wired USB cable. Connect over standard Windows Bluetooth and games either fall back to generic rumble or disable controller audio and haptics completely.
+
+Existing workarounds force an annoying trade-off:
+- **Stay wired** with a USB cable across your desk or living room.
+- **Pay for heavy third-party suites** that emulate virtual pads, run bloated desktop UIs, or approximate haptics with audio-to-haptics instead of real game-native USB passthrough.
+- **Fight input conflicts** when remappers intercept the PS button, hijack mouse input, or clash with launchers and native DualSense games.
+
+### How PureSense Solves It
+PureSense runs silently in your Windows 11 system tray (~1.5 MB) and transparently bridges up to 4 Bluetooth DualSense &amp; DualSense Edge controllers into **native 1:1 virtual USB DualSense controllers** (via `usbip-win2` + `HidHide`). Windows and every PC game genuinely see your wireless controller as plugged in over USB — unlocking full HD Haptics, Adaptive Triggers, Speaker, 3.5mm Jack, and Mic wirelessly for free, with zero emulation or input hijacking.
+
+### How PureSense Compares
+
+| Feature (on Windows 11) | **PureSense** | Wired USB | Native Windows BT | Remappers &amp; Paid Suites |
+| :--- | :---: | :---: | :---: | :---: |
+| **Wireless Freedom** | ✅ Up to 4 pads | ❌ Cable required | ✅ | ✅ |
+| **Price &amp; License** | **Free (GPL-3.0)** | Free | Free | Free or Paid + DLC |
+| **True 1:1 Native HD Haptics (VCM)** | ✅ Native USB | ✅ Native | ❌ USB only | ⚠️ Basic rumble / Audio-to-Haptics |
+| **Game-Native Adaptive Triggers** | ✅ 1:1 Native | ✅ Native | ⚠️ Few games | ⚠️ Manual presets / Mods |
+| **Speaker + 3.5mm Jack + Mic (Mute LED)** | ✅ Boosted + Fixes | ✅ Wired | ❌ USB only | ❌ USB only |
+| **Zero Emulation / No Input Hijacking** | ✅ Pure 1:1 | ✅ Pure 1:1 | ✅ Pure 1:1 | ❌ Hooks / Virtual pad |
+| **PS5-Style Auto Power Off &amp; Per-Slot Controls** | ✅ | N/A | ❌ | ⚠️ Varies |
+| **Footprint, Setup &amp; Updates** | **~1.5 MB Tray App, Auto-Drivers, Silent Updates, Code 43 Watchdog** | Built-in | Built-in | Heavy Desktop GUI / Manual Setup |
+
 ## Features
 
 - **Pure 1:1 Wireless Passthrough (P1-P4):** Bridges up to 4 DualSense &amp; DualSense Edge controllers over Bluetooth for free as native virtual USB DualSense controllers — no Xbox emulation, no mouse mode, no PS button interception.
@@ -40,13 +67,13 @@
 - **Per-Controller Controls:** Hover any connected controller (P1-P4) in the tray menu to **Pause/Resume** just that controller (unhiding only that pad in HidHide), **Rename** it permanently by Hardware ID, toggle its **Speaker** and **Microphone** individually, or **Turn Off Controller** over Bluetooth.
 - **PS5-Style Auto Power Off:** Automatically powers off idle Bluetooth DualSense controllers individually using PS5 presets (**Don't Turn Off**, **After 10, 30, or 60 Minutes**) or a **Custom** idle timer (1-240 min).
 - **Automatic & One-Click Virtual USB Recovery:** Built-in Code 43 watchdog silently detects and recovers wedged virtual USB ports automatically, and notifies you if the one-click **Reset Virtual USB** tray action is needed.
-- **Automatic Driver & Runtime Setup:** The installer detects whether **.NET 8 Desktop Runtime**, **[usbip-win2](https://github.com/vadimgrn/usbip-win2/releases)** and **[HidHide](https://github.com/nefarius/HidHide/releases)** are installed and automatically downloads &amp; installs whichever ones are missing.
+- **Automatic Driver & Runtime Setup:** The installer detects whether **.NET 8 Desktop Runtime**, **[usbip-win2](https://github.com/vadimgrn/usbip-win2/releases)**, and **[HidHide](https://github.com/nefarius/HidHide/releases)** are installed and automatically downloads &amp; installs whichever ones are missing.
 - **Silent In-App Updates:** Checks GitHub Releases automatically on startup with a tray notification, displays a formatted changelog inside the app, installs updates silently with automatic cleanup, and confirms once PureSense restarts.
 
 ## Installation
 
-1. Download **PureSense-Setup-1.2.2.exe** from the [Releases](https://github.com/bennytimotius/PureSense/releases/latest) page.
-2. Run the installer. If **.NET 8 Desktop Runtime**, **usbip-win2**, or **HidHide** is missing, Setup automatically downloads and installs the latest official release via winget (with GitHub Releases fallback) and prompts for a restart when needed.
+1. Download **PureSense-Setup-1.2.1.exe** from the [Releases](https://github.com/bennytimotius/PureSense/releases/latest) page.
+2. Run the installer. If **.NET 8 Desktop Runtime**, **usbip-win2**, or **HidHide** is missing, Setup automatically downloads and installs the latest official release via winget (with direct/GitHub Releases fallback) and prompts for a restart when needed.
 3. Turn on your DualSense over Bluetooth — PureSense bridges it automatically from the system tray.
 
 ## Building from Source
