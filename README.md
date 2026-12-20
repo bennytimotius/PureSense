@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/bennytimotius/PureSense/releases/latest">Download Installer (v1.1.0)</a> &bull;
+  <a href="https://github.com/bennytimotius/PureSense/releases/latest">Download Installer (v1.2.0)</a> &bull;
   <a href="#preview">Preview</a> &bull;
   <a href="#features">Features</a> &bull;
   <a href="#installation">Installation</a> &bull;
