@@ -25,11 +25,11 @@ internal sealed record PureSettings(
     Dictionary<string, string>? ControllerNames = null,
     Dictionary<string, bool>? ControllerSpeakerOverrides = null,
     Dictionary<string, bool>? ControllerMicOverrides = null,
-    Dictionary<string, bool>? ControllerMicMuted = null);
+    Dictionary<string, bool>? ControllerMicMuted = null) { public int AutoPowerOffMinutes { get; init; } = 0; }
 
 internal static class Program
 {
-    internal const string AppVersion = "1.1.1";
+    internal const string AppVersion = "1.2.0";
 
     [STAThread]
     private static void Main()
@@ -53,6 +53,7 @@ internal sealed class SlotMenuGroup
     public required ToolStripMenuItem RenameItem { get; init; }
     public required ToolStripMenuItem SpeakerItem { get; init; }
     public required ToolStripMenuItem MicItem { get; init; }
+    public required ToolStripMenuItem PowerOffItem { get; init; }
     public string? InstanceId { get; set; }
     public string? DevicePath { get; set; }
     public string? HardwareId { get; set; }
@@ -82,6 +83,12 @@ internal sealed class PureTrayContext : ApplicationContext
     private readonly ToolStripMenuItem pauseItem;
     private readonly ToolStripMenuItem speakerItem;
     private readonly ToolStripMenuItem micItem;
+    private ToolStripMenuItem autoPowerOffItem = null!;
+    private readonly System.Collections.Generic.Dictionary<int, ToolStripMenuItem> autoPowerPresetItems = new();
+    private ToolStripMenuItem autoPowerCustomItem = null!;
+    private ToolStripMenuItem updateItem = null!;
+    private AppUpdateInfo? pendingUpdate;
+    private bool checkingUpdate;
     private readonly ToolStripMenuItem startupItem;
     private readonly ToolStripMenuItem resetUsbItem;
 
@@ -210,6 +217,8 @@ internal sealed class PureTrayContext : ApplicationContext
             var renameSlotItem = MakeItem("Rename Controller...", (_, _) => OnSlotRenameClicked(idx));
             var slotSpeakerItem = MakeItem("Speaker", (_, _) => OnSlotSpeakerClicked(idx));
             var slotMicItem = MakeItem("Microphone", (_, _) => OnSlotMicClicked(idx));
+            var powerOffSlotItem = MakeItem("Turn Off Controller", (_, _) => _ = OnSlotPowerOffClickedAsync(idx));
+            powerOffSlotItem.Tag = "poweroff";
 
             root.DropDownItems.Add(idItem);
             root.DropDownItems.Add(new ToolStripSeparator());
@@ -218,6 +227,8 @@ internal sealed class PureTrayContext : ApplicationContext
             root.DropDownItems.Add(new ToolStripSeparator());
             root.DropDownItems.Add(slotSpeakerItem);
             root.DropDownItems.Add(slotMicItem);
+            root.DropDownItems.Add(new ToolStripSeparator());
+            root.DropDownItems.Add(powerOffSlotItem);
 
             slotMenus[i] = new SlotMenuGroup
             {
@@ -226,7 +237,8 @@ internal sealed class PureTrayContext : ApplicationContext
                 PauseItem = pauseSlotItem,
                 RenameItem = renameSlotItem,
                 SpeakerItem = slotSpeakerItem,
-                MicItem = slotMicItem
+                MicItem = slotMicItem,
+                PowerOffItem = powerOffSlotItem
             };
             menu.Items.Add(root);
         }
@@ -242,23 +254,57 @@ internal sealed class PureTrayContext : ApplicationContext
         speakerItem.Checked = settings.SpeakerEnabled;
         micItem = MakeItem("Controller Microphone", (_, _) => ToggleMic());
         micItem.Checked = settings.MicEnabled;
+        autoPowerOffItem = MakeItem("Auto Power Off: Off", null);
+        if (autoPowerOffItem.DropDown is ToolStripDropDownMenu apoDrop)
+        {
+            apoDrop.Renderer = menu.Renderer;
+            apoDrop.BackColor = menu.BackColor;
+            apoDrop.ShowImageMargin = false;
+            apoDrop.ShowCheckMargin = true;
+        }
+        foreach (int preset in new[] { 0, 10, 30, 60 })
+        {
+            int mins = preset;
+            string label = mins == 0 ? "Don't Turn Off" : $"After {mins} Minutes";
+            var item = MakeItem(label, (_, _) => SetAutoPowerOffMinutes(mins));
+            autoPowerPresetItems[mins] = item;
+            autoPowerOffItem.DropDownItems.Add(item);
+        }
+        autoPowerOffItem.DropDownItems.Add(new ToolStripSeparator());
+        autoPowerCustomItem = MakeItem("Custom...", (_, _) => OpenCustomAutoPowerOffDialog());
+        autoPowerOffItem.DropDownItems.Add(autoPowerCustomItem);
         startupItem = MakeItem("Start With Windows", (_, _) => ToggleStartWithWindows());
         startupItem.Checked = IsStartWithWindows();
         resetUsbItem = MakeItem("Reset Virtual USB", (_, _) => _ = ResetVirtualUsbAsync());
         var logsItem = MakeItem("Open Log Folder", (_, _) => OpenLogFolder());
-        var kofiItem = MakeItem("Support on Ko-fi \u2615", (_, _) => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://ko-fi.com/b3ndixdev") { UseShellExecute = true }); } catch { } });
-        kofiItem.Tag = "kofi";
-        kofiItem.ForeColor = System.Drawing.Color.FromArgb(232, 195, 148);
+        updateItem = MakeItem("Check for Updates", (_, _) => _ = CheckForUpdatesAsync(userInitiated: true));
+        var kofiItem = MakeItem("Support PureSense", null);
+        kofiItem.Tag = "support";
+        if (kofiItem.DropDown is ToolStripDropDownMenu supDrop)
+        {
+            supDrop.Renderer = menu.Renderer;
+            supDrop.BackColor = menu.BackColor;
+            supDrop.ShowImageMargin = false;
+            supDrop.ShowCheckMargin = false;
+        }
+        var kofiSubItem = MakeItem("Ko-fi \u2615", (_, _) => AppUpdater.OpenUrl("https://ko-fi.com/b3ndixdev"));
+        kofiSubItem.Tag = "kofi";
+        var takoSubItem = MakeItem("Tako \uD83D\uDC19", (_, _) => AppUpdater.OpenUrl("https://tako.id/b3ndix/gift"));
+        takoSubItem.Tag = "tako";
+        kofiItem.DropDownItems.Add(kofiSubItem);
+        kofiItem.DropDownItems.Add(takoSubItem);
         var exitItem = MakeItem("Exit", (_, _) => _ = ShutdownAsync(fromSessionEnding: false));
 
         menu.Items.Add(pauseItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(speakerItem);
         menu.Items.Add(micItem);
+        menu.Items.Add(autoPowerOffItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(startupItem);
         menu.Items.Add(resetUsbItem);
         menu.Items.Add(logsItem);
+        menu.Items.Add(updateItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(kofiItem);
         menu.Items.Add(exitItem);
@@ -297,6 +343,8 @@ internal sealed class PureTrayContext : ApplicationContext
 
         private void StartVirtualUsbWatchdog()
         {
+            ApplyAutoPowerOffToAllHosts();
+            _ = CheckForUpdatesDelayedAsync();
             _usbWatchdogTimer = new System.Windows.Forms.Timer { Interval = 2500 };
             _usbWatchdogTimer.Tick += async (_, _) =>
             {
@@ -990,6 +1038,163 @@ internal sealed class PureTrayContext : ApplicationContext
         uiDirty = true;
     }
 
+    private void SetAutoPowerOffMinutes(int minutes)
+    {
+        int clamped = System.Math.Clamp(minutes, 0, 240);
+        settings = settings with { AutoPowerOffMinutes = clamped };
+        SaveSettings(settings);
+        WriteLog($"auto power off -> {(clamped == 0 ? "off" : $"{clamped} min")}");
+        ApplyAutoPowerOffToAllHosts();
+        uiDirty = true;
+    }
+
+    private void ApplyAutoPowerOffToAllHosts()
+    {
+        int mins = System.Math.Clamp(settings.AutoPowerOffMinutes, 0, 240);
+        for (int s = 1; s <= BridgeManager.MaxControllers; s++)
+        {
+            BridgeHost host = manager.Host(s);
+            host.IdleMinutes = mins;
+            host.PowerOffWhenIdle = mins > 0;
+        }
+        UpdateAutoPowerOffMenu();
+    }
+
+    private void UpdateAutoPowerOffMenu()
+    {
+        if (autoPowerOffItem == null) return;
+        int mins = System.Math.Clamp(settings.AutoPowerOffMinutes, 0, 240);
+        autoPowerOffItem.Text = mins == 0 ? "Auto Power Off: Off" : $"Auto Power Off: {mins} min";
+        autoPowerOffItem.Tag = mins > 0 ? "autopower_on" : "autopower_off";
+        bool isPreset = false;
+        foreach (var kv in autoPowerPresetItems)
+        {
+            bool match = kv.Key == mins;
+            kv.Value.Checked = match;
+            if (match) isPreset = true;
+        }
+        if (autoPowerCustomItem != null)
+        {
+            autoPowerCustomItem.Checked = mins > 0 && !isPreset;
+            autoPowerCustomItem.Text = (mins > 0 && !isPreset) ? $"Custom ({mins} min)..." : "Custom...";
+        }
+    }
+
+    private void OpenCustomAutoPowerOffDialog()
+    {
+        using var dlg = new AutoPowerOffDialog(settings.AutoPowerOffMinutes);
+        if (dlg.ShowDialog() == DialogResult.OK)
+        {
+            SetAutoPowerOffMinutes(dlg.Minutes);
+        }
+    }
+
+    private async Task OnSlotPowerOffClickedAsync(int idx)
+    {
+        int slotNum = idx + 1;
+        try
+        {
+            BridgeHost host = manager.Host(slotNum);
+            if (host.State != BridgeState.Running)
+            {
+                WriteLog($"P{slotNum}: power off skipped (not running)");
+                return;
+            }
+            WriteLog($"P{slotNum}: turning off controller from tray");
+            bool ok = await host.PowerOffAsync("tray menu");
+            WriteLog($"P{slotNum}: power off -> {(ok ? "disconnected" : "refused/failed")}");
+        }
+        catch (Exception ex)
+        {
+            WriteLog($"P{slotNum}: power off error: {ex.Message}");
+        }
+    }
+    private async Task CheckForUpdatesDelayedAsync()
+    {
+        try
+        {
+            await Task.Delay(12000);
+            if (!exiting) await CheckForUpdatesAsync(userInitiated: false);
+        }
+        catch { }
+    }
+
+    private async Task CheckForUpdatesAsync(bool userInitiated)
+    {
+        if (checkingUpdate) return;
+        checkingUpdate = true;
+        try
+        {
+            if (userInitiated && pendingUpdate is { IsUpdateAvailable: true } cached)
+            {
+                using var dlg = new UpdateDialog(cached);
+                dlg.ShowDialog();
+                return;
+            }
+
+            if (userInitiated && updateItem != null)
+            {
+                updateItem.Text = "Checking for Updates...";
+                updateItem.Enabled = false;
+            }
+
+            var info = await AppUpdater.CheckAsync(Program.AppVersion);
+            if (info.IsUpdateAvailable)
+            {
+                pendingUpdate = info;
+                if (updateItem != null)
+                {
+                    updateItem.Text = $"Update Available (v{info.LatestVersion})!";
+                    updateItem.Tag = "update_ready";
+                    updateItem.Enabled = true;
+                }
+                WriteLog($"update available: v{info.CurrentVersion} -> v{info.LatestVersion}");
+                if (userInitiated)
+                {
+                    using var dlg = new UpdateDialog(info);
+                    dlg.ShowDialog();
+                }
+                else
+                {
+                try { trayIcon.ShowBalloonTip(6000, "PureSense Update", $"PureSense v{info.LatestVersion} is available! Right-click PureSense to install.", System.Windows.Forms.ToolTipIcon.Info); } catch { }
+                }
+            }
+            else
+            {
+                pendingUpdate = null;
+                if (updateItem != null)
+                {
+                    updateItem.Text = "Check for Updates";
+                    updateItem.Tag = null;
+                    updateItem.Enabled = true;
+                }
+                if (userInitiated)
+                {
+                    using var dlg = new UpdateDialog(info);
+                    dlg.ShowDialog();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            WriteLog("update check failed: " + ex.Message);
+            if (updateItem != null)
+            {
+                updateItem.Text = pendingUpdate != null ? $"Update Available (v{pendingUpdate.LatestVersion})!" : "Check for Updates";
+                updateItem.Enabled = true;
+            }
+            if (userInitiated)
+            {
+                var fallback = new AppUpdateInfo(Program.AppVersion, Program.AppVersion, false, "https://github.com/bennytimotius/PureSense/releases/latest", null, null, "");
+                using var dlg = new UpdateDialog(fallback, "Could not reach GitHub: " + ex.Message);
+                dlg.ShowDialog();
+            }
+        }
+        finally
+        {
+            checkingUpdate = false;
+        }
+    }
     private void RefreshUi()
     {
         if (exiting || ui.IsDisposed)
@@ -1003,6 +1208,8 @@ internal sealed class PureTrayContext : ApplicationContext
         pauseItem.Enabled = !resettingUsb;
         speakerItem.Checked = settings.SpeakerEnabled;
         micItem.Checked = settings.MicEnabled;
+        UpdateAutoPowerOffMenu();
+        for (int ps = 0; ps < slotMenus.Length; ps++) { if (slotMenus[ps]?.PowerOffItem != null) slotMenus[ps].PowerOffItem.Enabled = !resettingUsb && manager.Host(ps + 1).State == BridgeState.Running; }
 
         IReadOnlyList<ControllerSlot> slots = manager.Controllers;
         int runningCount = 0;
@@ -1396,7 +1603,7 @@ internal sealed class RenameControllerDialog : Form
 
         var hintLabel = new Label
         {
-            Text = $"Custom name (leave blank for {defaultName}):",
+            Text = $"Custom name (blank = {defaultName})",
             Location = new Point(18, 40),
             Size = new Size(340, 20),
             ForeColor = Color.FromArgb(148, 163, 184)
@@ -1535,13 +1742,66 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
 
     protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
         {
+            // PureSense-Support-Bg-Start
+            if (string.Equals(e.Item.Tag as string, "support", StringComparison.Ordinal))
+            {
+                int sMaxW = e.ToolStrip?.ClientSize.Width ?? e.Item.Width;
+                int sLeft = Math.Max(2, 5 - e.Item.Bounds.X);
+                int sRight = Math.Min(e.Item.Width - 2, sMaxW - 6 - e.Item.Bounds.X);
+                int sW = Math.Max(10, sRight - sLeft);
+                int sH = Math.Max(10, e.Item.Height - 4);
+                if (e.Item.Selected && e.Item.Enabled)
+                {
+                    var prevSmooth = e.Graphics.SmoothingMode;
+                    e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    int d = 10;
+                    var rect = new Rectangle(sLeft, 2, sW, sH);
+                    using var path = new System.Drawing.Drawing2D.GraphicsPath();
+                    path.AddArc(rect.X, rect.Y, d, d, 180, 90);
+                    path.AddArc(rect.Right - d, rect.Y, d, d, 270, 90);
+                    path.AddArc(rect.Right - d, rect.Bottom - d, d, d, 0, 90);
+                    path.AddArc(rect.X, rect.Bottom - d, d, d, 90, 90);
+                    path.CloseFigure();
+                    using var fill = new SolidBrush(Color.FromArgb(46, 33, 74));
+                    using var pen = new Pen(Color.FromArgb(142, 108, 224), 1f);
+                    e.Graphics.FillPath(fill, path);
+                    e.Graphics.DrawPath(pen, path);
+                    e.Graphics.SmoothingMode = prevSmooth;
+                }
+                {
+                    var prevSmooth = e.Graphics.SmoothingMode;
+                    e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    float cx = Math.Max(11f, 15f - e.Item.Bounds.X);
+                    float cy = e.Item.Height / 2f + 0.5f;
+                    float r = 5.2f;
+                    using var heart = new System.Drawing.Drawing2D.GraphicsPath();
+                    heart.AddBezier(cx, cy - 0.35f * r, cx + 0.55f * r, cy - 1.15f * r, cx + 1.35f * r, cy - 0.15f * r, cx, cy + 0.88f * r);
+                    heart.AddBezier(cx, cy + 0.88f * r, cx - 1.35f * r, cy - 0.15f * r, cx - 0.55f * r, cy - 1.15f * r, cx, cy - 0.35f * r);
+                    heart.CloseFigure();
+                    using var hFill = new SolidBrush(Color.FromArgb(48, 204, 174, 255));
+                    using var hPen = new Pen(Color.FromArgb(204, 174, 255), 1.35f);
+                    e.Graphics.FillPath(hFill, heart);
+                    e.Graphics.DrawPath(hPen, heart);
+                    e.Graphics.SmoothingMode = prevSmooth;
+                }
+                return;
+            }
+            // PureSense-Support-Bg-End
+            string? tag = e.Item.Tag as string;
+            bool isKofi = tag == "kofi";
+            bool isTako = tag == "tako";
+            bool isUpdateReady = tag == "update_ready";
+            bool isPowerOff = tag == "poweroff";
+            bool isAutoPowerOn = tag == "autopower_on";
+            bool isAutoPowerOff = tag == "autopower_off";
+            bool isDanger = isPowerOff || tag == "danger" || string.Equals(e.Item.Text, "Exit", System.StringComparison.OrdinalIgnoreCase);
+
+            int kMaxW = e.ToolStrip != null ? e.ToolStrip.ClientSize.Width : e.Item.Width;
+            int kLeft = System.Math.Max(2, 5 - e.Item.Bounds.X);
+            int kRight = System.Math.Min(e.Item.Width - 2, kMaxW - 6 - e.Item.Bounds.X);
+
             if (e.Item.Selected && e.Item.Enabled)
             {
-                bool isKofi = e.Item.Tag as string == "kofi";
-                bool isDanger = (e.Item.Tag as string == "danger") || string.Equals(e.Item.Text, "Exit", System.StringComparison.OrdinalIgnoreCase);
-                int kMaxW = e.ToolStrip != null ? e.ToolStrip.ClientSize.Width : e.Item.Width;
-                int kLeft = System.Math.Max(2, 5 - e.Item.Bounds.X);
-                int kRight = System.Math.Min(e.Item.Width - 2, kMaxW - 6 - e.Item.Bounds.X);
                 var kRect = new System.Drawing.Rectangle(kLeft, 1, kRight - kLeft, e.Item.Height - 2);
                 int kr = 6, kd = kr * 2;
                 if (kRect.Width > kd && kRect.Height > kd)
@@ -1555,21 +1815,65 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
                     var kPrev = e.Graphics.SmoothingMode;
                     e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                     var fillColor = isKofi
-                        ? System.Drawing.Color.FromArgb(78, 46, 28)
+                        ? System.Drawing.Color.FromArgb(78, 46, 28) : isTako ? System.Drawing.Color.FromArgb(76, 31, 56) : isUpdateReady ? System.Drawing.Color.FromArgb(16, 54, 78)
                         : isDanger
                             ? System.Drawing.Color.FromArgb(68, 24, 30)
-                            : System.Drawing.Color.FromArgb(26, 39, 64);
+                            : isAutoPowerOn
+                                ? System.Drawing.Color.FromArgb(18, 56, 46)
+                                : System.Drawing.Color.FromArgb(26, 39, 64);
                     var penColor = isKofi
-                        ? System.Drawing.Color.FromArgb(168, 114, 72)
+                        ? System.Drawing.Color.FromArgb(168, 114, 72) : isTako ? System.Drawing.Color.FromArgb(200, 90, 142) : isUpdateReady ? System.Drawing.Color.FromArgb(72, 186, 240)
                         : isDanger
                             ? System.Drawing.Color.FromArgb(165, 58, 68)
-                            : System.Drawing.Color.FromArgb(56, 94, 142);
+                            : isAutoPowerOn
+                                ? System.Drawing.Color.FromArgb(56, 152, 120)
+                                : System.Drawing.Color.FromArgb(56, 94, 142);
                     using (var kFill = new System.Drawing.SolidBrush(fillColor))
                         e.Graphics.FillPath(kFill, kPath);
                     using (var kPen = new System.Drawing.Pen(penColor, 1f))
                         e.Graphics.DrawPath(kPen, kPath);
                     e.Graphics.SmoothingMode = kPrev;
                 }
+            }
+
+            if (isPowerOff)
+            {
+                var kPrev = e.Graphics.SmoothingMode;
+                e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                var iconColor = !e.Item.Enabled
+                    ? System.Drawing.Color.FromArgb(110, 120, 138)
+                    : e.Item.Selected
+                        ? System.Drawing.Color.FromArgb(255, 140, 140)
+                        : System.Drawing.Color.FromArgb(235, 118, 118);
+                float cx = kLeft + 12.5f;
+                float cy = e.Item.Height / 2f;
+                using var pPen = new System.Drawing.Pen(iconColor, 1.7f)
+                {
+                    StartCap = System.Drawing.Drawing2D.LineCap.Round,
+                    EndCap = System.Drawing.Drawing2D.LineCap.Round
+                };
+                e.Graphics.DrawArc(pPen, cx - 5f, cy - 4.5f, 10f, 10f, -50f, 280f);
+                e.Graphics.DrawLine(pPen, cx, cy - 6f, cx, cy - 1f);
+                e.Graphics.SmoothingMode = kPrev;
+            }
+            else if (isAutoPowerOn || isAutoPowerOff)
+            {
+                var kPrev = e.Graphics.SmoothingMode;
+                e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                var iconColor = isAutoPowerOn
+                    ? (e.Item.Selected ? System.Drawing.Color.FromArgb(154, 248, 210) : System.Drawing.Color.FromArgb(110, 231, 183))
+                    : (e.Item.Selected ? System.Drawing.Color.FromArgb(200, 214, 232) : System.Drawing.Color.FromArgb(138, 152, 174));
+                float cx = kLeft + 12.5f;
+                float cy = e.Item.Height / 2f;
+                using var cPen = new System.Drawing.Pen(iconColor, 1.5f)
+                {
+                    StartCap = System.Drawing.Drawing2D.LineCap.Round,
+                    EndCap = System.Drawing.Drawing2D.LineCap.Round
+                };
+                e.Graphics.DrawEllipse(cPen, cx - 5.2f, cy - 5.2f, 10.4f, 10.4f);
+                e.Graphics.DrawLine(cPen, cx, cy, cx, cy - 2.9f);
+                e.Graphics.DrawLine(cPen, cx, cy, cx + 2.5f, cy + 1.0f);
+                e.Graphics.SmoothingMode = kPrev;
             }
         }
 
@@ -1609,6 +1913,55 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
 
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
     {
+            // puresense-tako-update-text
+            if (e.Item.Tag as string == "tako")
+            {
+                e.TextColor = e.Item.Selected
+                    ? System.Drawing.Color.FromArgb(255, 198, 226)
+                    : System.Drawing.Color.FromArgb(245, 162, 204);
+                // PureSense-Support-Text-Start
+            if (string.Equals(e.Item.Tag as string, "support", StringComparison.Ordinal))
+                e.TextColor = Color.FromArgb(204, 174, 255);
+            // PureSense-Support-Text-End
+            base.OnRenderItemText(e);
+                return;
+            }
+            if (e.Item.Tag as string == "update_ready")
+            {
+                e.TextColor = e.Item.Selected
+                    ? System.Drawing.Color.FromArgb(175, 242, 255)
+                    : System.Drawing.Color.FromArgb(100, 220, 255);
+                base.OnRenderItemText(e);
+                return;
+            }
+            // puresense-autopower-text
+            if (e.Item.Tag as string == "autopower_on")
+            {
+                e.TextColor = e.Item.Selected
+                    ? System.Drawing.Color.FromArgb(164, 250, 216)
+                    : System.Drawing.Color.FromArgb(110, 231, 183);
+                base.OnRenderItemText(e);
+                return;
+            }
+            if (e.Item.Tag as string == "autopower_off")
+            {
+                e.TextColor = e.Item.Selected
+                    ? System.Drawing.Color.FromArgb(218, 228, 244)
+                    : System.Drawing.Color.FromArgb(160, 174, 198);
+                base.OnRenderItemText(e);
+                return;
+            }
+            // puresense-poweroff-text
+            if (e.Item.Tag as string == "poweroff")
+            {
+                e.TextColor = !e.Item.Enabled
+                    ? System.Drawing.Color.FromArgb(110, 120, 138)
+                    : e.Item.Selected
+                        ? System.Drawing.Color.FromArgb(255, 152, 152)
+                        : System.Drawing.Color.FromArgb(240, 128, 128);
+                base.OnRenderItemText(e);
+                return;
+            }
             // puresense-kofi-text
             if (e.Item.Tag as string == "kofi")
             {
@@ -1680,5 +2033,136 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
         public override Color MenuItemSelectedGradientEnd => HoverFill;
         public override Color SeparatorDark => DividerColor;
         public override Color SeparatorLight => DividerColor;
+    }
+}
+
+internal sealed class AutoPowerOffDialog : Form
+{
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+    private readonly TextBox minutesBox;
+    private readonly Label errorLabel;
+
+    public int Minutes { get; private set; }
+
+    public AutoPowerOffDialog(int currentMinutes)
+    {
+        Text = "Custom Auto Power Off";
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        MaximizeBox = false;
+        MinimizeBox = false;
+        StartPosition = FormStartPosition.CenterScreen;
+        TopMost = true;
+        ClientSize = new Size(376, 168);
+        BackColor = Color.FromArgb(15, 20, 34);
+        ForeColor = Color.FromArgb(236, 242, 252);
+        Font = new Font("Segoe UI", 9.5f, FontStyle.Regular);
+
+        try
+        {
+            string? exe = Environment.ProcessPath;
+            if (!string.IsNullOrEmpty(exe)) Icon = Icon.ExtractAssociatedIcon(exe);
+        }
+        catch { }
+
+        HandleCreated += (_, _) =>
+        {
+            try
+            {
+                int dark = 1;
+                DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
+            }
+            catch { }
+        };
+
+        var title = new Label
+        {
+            Text = "Idle Auto Power Off",
+            Location = new Point(16, 14),
+            AutoSize = true,
+            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+            ForeColor = Color.FromArgb(100, 220, 255)
+        };
+
+        var prompt = new Label
+        {
+            Text = "Idle minutes (1 - 240, or 0 for Off)",
+            Location = new Point(16, 38),
+            AutoSize = true,
+            ForeColor = Color.FromArgb(182, 196, 218)
+        };
+
+        minutesBox = new TextBox
+        {
+            Text = (currentMinutes > 0 ? currentMinutes : 20).ToString(),
+            Location = new Point(16, 66),
+            Size = new Size(344, 28),
+            BackColor = Color.FromArgb(24, 31, 50),
+            ForeColor = Color.FromArgb(240, 245, 255),
+            BorderStyle = BorderStyle.FixedSingle
+        };
+
+        errorLabel = new Label
+        {
+            Text = "",
+            Location = new Point(16, 97),
+            Size = new Size(344, 18),
+            ForeColor = Color.FromArgb(255, 128, 128)
+        };
+
+        var cancelBtn = new Button
+        {
+            Text = "Cancel",
+            Location = new Point(180, 120),
+            Size = new Size(86, 32),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(30, 38, 58),
+            ForeColor = Color.FromArgb(220, 230, 246),
+            DialogResult = DialogResult.Cancel,
+            Cursor = Cursors.Hand
+        };
+        cancelBtn.FlatAppearance.BorderColor = Color.FromArgb(56, 70, 100);
+
+        var saveBtn = new Button
+        {
+            Text = "Save",
+            Location = new Point(274, 120),
+            Size = new Size(86, 32),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(72, 196, 255),
+            ForeColor = Color.FromArgb(10, 16, 28),
+            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+            Cursor = Cursors.Hand
+        };
+        saveBtn.FlatAppearance.BorderSize = 0;
+
+        saveBtn.Click += (_, _) =>
+        {
+            if (int.TryParse(minutesBox.Text.Trim(), out int val) && val >= 0 && val <= 240)
+            {
+                Minutes = val;
+                DialogResult = DialogResult.OK;
+                Close();
+            }
+            else
+            {
+                errorLabel.Text = "Enter a whole number between 0 and 240.";
+                minutesBox.Focus();
+                minutesBox.SelectAll();
+            }
+        };
+
+        AcceptButton = saveBtn;
+        CancelButton = cancelBtn;
+
+        Controls.Add(title);
+        Controls.Add(prompt);
+        Controls.Add(minutesBox);
+        Controls.Add(errorLabel);
+        Controls.Add(cancelBtn);
+        Controls.Add(saveBtn);
+
+        Shown += (_, _) => { minutesBox.Focus(); minutesBox.SelectAll(); };
     }
 }
