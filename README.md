@@ -70,4 +70,4 @@ This project is licensed under the **GNU General Public License v3.0 or later (G
 PureSense is free and open-source (GPL-3.0) and will stay that way. If it made wireless DualSense play nicer on your PC, you can support the project here:
 
 - [Support on Ko-fi ☕](https://ko-fi.com/b3ndixdev) (International)
-- [Support on Tako 🐙](https://tako.id/b3ndix/gift) (Indonesia / QRIS)
+- [Support on Tako 🐙](https://tako.id/b3ndix/gift) (Indonesia/QRIS)
