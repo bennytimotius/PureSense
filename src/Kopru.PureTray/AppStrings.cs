@@ -116,10 +116,10 @@ internal static class AppStrings
     public static string ScopePerController => T("PER-CONTROLLER", "PER-CONTROLLER");
     public static string CtrlSettingsSubPer => T(
         "Overrides global defaults for this controller only. Changes apply live.",
-        "Override default global khusus untuk controller ini. Perubahan langsung aktif.");
+        "Khusus controller ini (tersimpan per ID). Perubahan langsung aktif.");
     public static string CtrlSettingsSubGlobal => T(
         "Default intensity and LED brightness for all controllers. Changes apply live.",
-        "Pengaturan default intensitas dan kecerahan LED untuk semua controller. Perubahan langsung aktif.");
+        "Default intensitas & LED semua controller. Perubahan langsung aktif.");
     public static string CtrlSettingsSubGlobalCustom(int n) => T(
         $"Default settings for controllers without custom overrides ({n} customized). Changes apply live.",
         $"Default untuk controller tanpa pengaturan custom ({n} di-custom). Perubahan langsung aktif.");
