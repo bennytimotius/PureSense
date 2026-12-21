@@ -29,7 +29,7 @@ internal sealed record PureSettings(
 
 internal static class Program
 {
-    internal const string AppVersion = "1.2.3";
+    internal const string AppVersion = "1.2.4";
 
     [STAThread]
     private static void Main()
@@ -84,6 +84,7 @@ internal sealed class PureTrayContext : ApplicationContext
     private readonly ToolStripMenuItem pauseItem;
     private readonly ToolStripMenuItem speakerItem;
     private readonly ToolStripMenuItem micItem;
+    private readonly ToolStripMenuItem turnOffAllItem;
     private ToolStripMenuItem autoPowerOffItem = null!;
     private readonly System.Collections.Generic.Dictionary<int, ToolStripMenuItem> autoPowerPresetItems = new();
     private ToolStripMenuItem autoPowerCustomItem = null!;
@@ -218,7 +219,8 @@ internal sealed class PureTrayContext : ApplicationContext
             var renameSlotItem = MakeItem("Rename Controller...", (_, _) => OnSlotRenameClicked(idx));
             var slotSpeakerItem = MakeItem("Speaker", (_, _) => OnSlotSpeakerClicked(idx));
             var slotMicItem = MakeItem("Microphone", (_, _) => OnSlotMicClicked(idx));
-            var powerOffSlotItem = MakeItem("Turn Off Controller", (_, _) => _ = OnSlotPowerOffClickedAsync(idx));
+            int powerOffMenuIdx = i;
+            ToolStripMenuItem powerOffSlotItem = MakeItem("Turn Off Controller", (_, _) => _ = PowerOffMenuIndexAsync(powerOffMenuIdx));
             powerOffSlotItem.Tag = "poweroff";
 
             root.DropDownItems.Add(idItem);
@@ -251,28 +253,9 @@ internal sealed class PureTrayContext : ApplicationContext
         menu.Items.Add(new ToolStripSeparator());
 
         pauseItem = MakeItem("Pause All (Free Controllers)", (_, _) => _ = TogglePauseAsync());
-        var turnOffAllItem = MakeItem("Turn Off All Controllers", (_, _) => _ = PowerOffAllControllersAsync());
+        turnOffAllItem = MakeItem("Turn Off All Controllers", (_, _) => _ = PowerOffAllControllersAsync());
         turnOffAllItem.Tag = "poweroff";
-        menu.Opening += (_, _) =>
-        {
-            bool anyConnected = false;
-            foreach (ToolStripItem ti in menu.Items)
-            {
-                if (ti is ToolStripMenuItem sm && sm.Available && sm.HasDropDownItems)
-                {
-                    foreach (ToolStripItem sub in sm.DropDownItems)
-                    {
-                        if (string.Equals(sub.Tag as string, "poweroff", StringComparison.Ordinal) && sub.Enabled && sub.Available)
-                        {
-                            anyConnected = true;
-                            break;
-                        }
-                    }
-                    if (anyConnected) break;
-                }
-            }
-            turnOffAllItem.Available = anyConnected;
-        };
+        turnOffAllItem.Visible = false;
         speakerItem = MakeItem("Controller Speaker", (_, _) => ToggleSpeaker());
         speakerItem.Checked = settings.SpeakerEnabled;
         micItem = MakeItem("Controller Microphone", (_, _) => ToggleMic());
@@ -1233,7 +1216,6 @@ internal sealed class PureTrayContext : ApplicationContext
         speakerItem.Checked = settings.SpeakerEnabled;
         micItem.Checked = settings.MicEnabled;
         UpdateAutoPowerOffMenu();
-        for (int ps = 0; ps < slotMenus.Length; ps++) { if (slotMenus[ps]?.PowerOffItem != null) slotMenus[ps].PowerOffItem.Enabled = !resettingUsb && manager.Host(ps + 1).State == BridgeState.Running; }
 
         IReadOnlyList<ControllerSlot> slots = manager.Controllers;
         int runningCount = 0;
@@ -1299,8 +1281,16 @@ internal sealed class PureTrayContext : ApplicationContext
             g.MicItem.Text = !settings.MicEnabled
                 ? "Microphone (Global Off)"
                 : (effMic && slotMuted ? "Microphone (Muted)" : "Microphone");
+            g.PowerOffItem.Enabled = !resettingUsb && st.State == BridgeState.Running;
         }
 
+        bool anyRunningForPowerOff = false;
+        for (int pi = 0; pi < slots.Count; pi++)
+        {
+            if (slots[pi].Host.Status.State == BridgeState.Running) { anyRunningForPowerOff = true; break; }
+        }
+        turnOffAllItem.Visible = slots.Count > 0;
+        turnOffAllItem.Enabled = !resettingUsb && anyRunningForPowerOff;
         string ver = $"PureSense v{Program.AppVersion}";
         if (resettingUsb)
         {
@@ -1357,18 +1347,34 @@ internal sealed class PureTrayContext : ApplicationContext
     private static string TruncateTooltip(string text) =>
         text.Length <= 63 ? text : text[..63];
 
+    private async Task PowerOffMenuIndexAsync(int menuIdx)
+    {
+        if (menuIdx < 0 || menuIdx >= slotMenus.Length) return;
+        int slotNum = slotMenus[menuIdx].SlotNumber;
+        if (slotNum <= 0) return;
+        foreach (ControllerSlot c in manager.Controllers)
+        {
+            if (c.Slot == slotNum)
+            {
+                WriteLog($"P{c.Slot}: powering off controller (tray menu)");
+                try { await c.Host.PowerOffAsync("tray menu").ConfigureAwait(false); }
+                catch (Exception ex) { WriteLog($"P{c.Slot}: power off error: {ex.Message}"); }
+                return;
+            }
+        }
+    }
+
     private async Task PowerOffAllControllersAsync()
     {
         WriteLog("Powering off all controllers (tray menu)");
         var tasks = new List<Task>();
-        for (int slot = 1; slot <= BridgeManager.MaxControllers; slot++)
+        foreach (ControllerSlot c in manager.Controllers)
         {
-            int s = slot;
-            var host = manager.Host(s);
+            ControllerSlot slot = c;
             tasks.Add(Task.Run(async () =>
             {
-                try { await host.PowerOffAsync("tray menu").ConfigureAwait(false); }
-                catch (Exception ex) { WriteLog($"P{s}: power off error: {ex.Message}"); }
+                try { await slot.Host.PowerOffAsync("tray menu").ConfigureAwait(false); }
+                catch (Exception ex) { WriteLog($"P{slot.Slot}: power off error: {ex.Message}"); }
             }));
         }
         await Task.WhenAll(tasks).ConfigureAwait(false);
