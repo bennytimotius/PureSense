@@ -185,7 +185,7 @@ Opsi yang ada selama ini bikin serba salah:
 - **Konflik input** gara-gara remapper nge-hijack tombol PS, mouse, atau bentrok sama launcher dan game yang sudah support DualSense native.
 
 #### Cara PureSense Beresin Ini
-PureSense jalan diam-diam di system tray Windows 11 (~1.5 MB) dan bikin Windows serta game PC ngenalin sampai 4 DualSense/DualSense Edge Bluetooth kamu seolah-olah **dicolok kabel USB asli secara 1:1** (lewat `usbip-win2` + `HidHide`). Hasilnya, HD Haptics, Adaptive Trigger, Speaker, Jack 3.5mm, dan Mic langsung kebuka wireless secara gratis, tanpa emulasi dan tanpa konflik input.
+PureSense jalan di system tray Windows 11 (~1.5 MB) dan bikin Windows serta game PC ngenalin sampai 4 DualSense/DualSense Edge Bluetooth kamu seolah-olah **dicolok kabel USB asli secara 1:1** (lewat `usbip-win2` + `HidHide`). Hasilnya, HD Haptics, Adaptive Trigger, Speaker, Jack 3.5mm, dan Mic langsung kebuka wireless secara gratis, tanpa emulasi dan tanpa konflik input.
 
 #### Perbandingan PureSense
 
