@@ -5,6 +5,23 @@
 <h1 align="center">PureSense</h1>
 
 <p align="center">
+  <a href="https://github.com/bennytimotius/PureSense/releases/latest">
+    <img src="https://img.shields.io/github/v/release/bennytimotius/PureSense?style=flat-square&amp;label=Release&amp;color=0ea5e9" alt="Latest Release" />
+  </a>
+  <a href="https://github.com/bennytimotius/PureSense/releases">
+    <img src="https://img.shields.io/github/downloads/bennytimotius/PureSense/total?style=flat-square&amp;label=Downloads&amp;color=22c55e" alt="Total Downloads" />
+  </a>
+  <a href="https://github.com/bennytimotius/PureSense/stargazers">
+    <img src="https://img.shields.io/github/stars/bennytimotius/PureSense?style=flat-square&amp;label=Stars&amp;color=eab308" alt="GitHub Stars" />
+  </a>
+  <img src="https://komarev.com/ghpvc/?username=bennytimotius-PureSense&amp;label=Views&amp;color=6366f1&amp;style=flat-square" alt="Views" />
+  <img src="https://img.shields.io/badge/Platform-Windows%2011-0078d6?style=flat-square" alt="Windows 11" />
+  <a href="LICENSE">
+    <img src="https://img.shields.io/github/license/bennytimotius/PureSense?style=flat-square&amp;label=License&amp;color=64748b" alt="License" />
+  </a>
+</p>
+
+<p align="center">
   <strong>Lightweight Windows 11 system-tray app for wireless DualSense &amp; DualSense Edge 1:1 passthrough.</strong><br/>
   HD Haptics, Adaptive Triggers, Built-in Speaker, 3.5mm Headphone Jack, and Microphone over Bluetooth — with zero GUI bloat.
 </p>
