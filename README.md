@@ -27,11 +27,11 @@
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/puresense-tray-en.png" alt="PureSense Tray Menu (English)" width="420" /><br/>
+      <img src="docs/puresense-tray-en.png?v=1.2.6" alt="PureSense Tray Menu (English)" width="420" /><br/>
       <sub><strong>System Tray &amp; Per-Controller Menu</strong></sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/puresense-settings-en.png" alt="PureSense Controller Settings (English)" width="420" /><br/>
+      <img src="docs/puresense-settings-en.png?v=1.2.6" alt="PureSense Controller Settings (English)" width="420" /><br/>
       <sub><strong>PS5-Style Controller Settings</strong></sub>
     </td>
   </tr>
@@ -42,11 +42,11 @@
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/puresense-tray-id.png" alt="PureSense Tray Menu (Bahasa Indonesia)" width="420" /><br/>
+      <img src="docs/puresense-tray-id.png?v=1.2.6" alt="PureSense Tray Menu (Bahasa Indonesia)" width="420" /><br/>
       <sub><strong>Menu System Tray &amp; Per-Controller</strong></sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/puresense-settings-id.png?v=2" alt="PureSense Pengaturan Controller (Bahasa Indonesia)" width="420" /><br/>
+      <img src="docs/puresense-settings-id.png?v=1.2.6" alt="PureSense Pengaturan Controller (Bahasa Indonesia)" width="420" /><br/>
       <sub><strong>Pengaturan Controller Gaya PS5</strong></sub>
     </td>
   </tr>
