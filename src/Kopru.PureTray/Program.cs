@@ -12,6 +12,7 @@ using Kopru.Core.Bridge;
 using Kopru.Core.Diagnostics;
 using Kopru.Core.Hid;
 using Kopru.Core.Hiding;
+using Kopru.Core.Lighting;
 using Kopru.Core.Virtual;
 using Microsoft.Win32;
 
@@ -25,11 +26,19 @@ internal sealed record PureSettings(
     Dictionary<string, string>? ControllerNames = null,
     Dictionary<string, bool>? ControllerSpeakerOverrides = null,
     Dictionary<string, bool>? ControllerMicOverrides = null,
-    Dictionary<string, bool>? ControllerMicMuted = null) { public int AutoPowerOffMinutes { get; init; } = 0; }
+    Dictionary<string, bool>? ControllerMicMuted = null)
+{
+    public int AutoPowerOffMinutes { get; init; } = 0;
+    public IntensityLevel GlobalVibration { get; init; } = IntensityLevel.Strong;
+    public IntensityLevel GlobalTriggerEffect { get; init; } = IntensityLevel.Strong;
+    public IndicatorBrightnessLevel GlobalBrightness { get; init; } = IndicatorBrightnessLevel.Bright;
+    public Dictionary<string, ControllerFeedbackOverride>? ControllerFeedbackOverrides { get; init; }
+    public string Language { get; init; } = "en";
+}
 
 internal static class Program
 {
-    internal const string AppVersion = "1.2.4";
+    internal const string AppVersion = "1.2.5";
 
     [STAThread]
     private static void Main()
@@ -41,6 +50,7 @@ internal static class Program
         }
 
         ApplicationConfiguration.Initialize();
+        AppStrings.LoadSavedLanguage();
         AppUpdater.SchedulePostUpdateCheck(Application.ProductVersion.Split('+')[0]);
         Application.Run(new PureTrayContext());
     }
@@ -52,6 +62,7 @@ internal sealed class SlotMenuGroup
     public required ToolStripMenuItem IdItem { get; init; }
     public required ToolStripMenuItem PauseItem { get; init; }
     public required ToolStripMenuItem RenameItem { get; init; }
+    public required ToolStripMenuItem SettingsItem { get; init; }
     public required ToolStripMenuItem SpeakerItem { get; init; }
     public required ToolStripMenuItem MicItem { get; init; }
     public required ToolStripMenuItem PowerOffItem { get; init; }
@@ -88,11 +99,18 @@ internal sealed class PureTrayContext : ApplicationContext
     private ToolStripMenuItem autoPowerOffItem = null!;
     private readonly System.Collections.Generic.Dictionary<int, ToolStripMenuItem> autoPowerPresetItems = new();
     private ToolStripMenuItem autoPowerCustomItem = null!;
+    private ToolStripMenuItem controllerSettingsItem = null!;
+    private ToolStripMenuItem languageItem = null!;
+    private ToolStripMenuItem langEnItem = null!;
+    private ToolStripMenuItem langIdItem = null!;
     private ToolStripMenuItem updateItem = null!;
     private AppUpdateInfo? pendingUpdate;
     private bool checkingUpdate;
     private readonly ToolStripMenuItem startupItem;
     private readonly ToolStripMenuItem resetUsbItem;
+    private readonly ToolStripMenuItem logsItem;
+    private readonly ToolStripMenuItem kofiItem;
+    private readonly ToolStripMenuItem exitItem;
 
     private readonly Icon iconActive;
     private readonly Icon iconWaiting;
@@ -114,6 +132,8 @@ internal sealed class PureTrayContext : ApplicationContext
     private Dictionary<string, bool> speakerOverrides;
     private Dictionary<string, bool> micOverrides;
     private Dictionary<string, bool> micMutedByHwId;
+    private Dictionary<string, ControllerFeedbackOverride> feedbackOverrides;
+    private ControllerSettingsDialog? activeSettingsDialog;
     private volatile bool micMuted = LoadSavedMicMuted();
     private volatile bool paused;
     private volatile bool resettingUsb;
@@ -126,6 +146,7 @@ internal sealed class PureTrayContext : ApplicationContext
     {
         _ = ui.Handle;
         settings = LoadSettings();
+        AppStrings.SetFromCode(settings.Language);
         controllerNames = new Dictionary<string, string>(
             settings.ControllerNames ?? new Dictionary<string, string>(),
             StringComparer.OrdinalIgnoreCase);
@@ -137,6 +158,9 @@ internal sealed class PureTrayContext : ApplicationContext
             StringComparer.OrdinalIgnoreCase);
         micMutedByHwId = new Dictionary<string, bool>(
             settings.ControllerMicMuted ?? new Dictionary<string, bool>(),
+            StringComparer.OrdinalIgnoreCase);
+        feedbackOverrides = new Dictionary<string, ControllerFeedbackOverride>(
+            settings.ControllerFeedbackOverrides ?? new Dictionary<string, ControllerFeedbackOverride>(),
             StringComparer.OrdinalIgnoreCase);
 
         ControllerBridge.NativeHardwareRumble = true;
@@ -150,7 +174,8 @@ internal sealed class PureTrayContext : ApplicationContext
         audioGuard = DefaultAudioGuard.CreateDefault();
         manager = BridgeManager.CreateDefault(BridgeHost.CreateDefault());
 
-        BridgeProfile profile = MakeProfile();
+        EffectiveFeedback globalFb = GetGlobalFeedback();
+        BridgeProfile profile = MakeProfile(globalFb);
         for (int slot = 1; slot <= BridgeManager.MaxControllers; slot++)
         {
             int s = slot;
@@ -162,7 +187,7 @@ internal sealed class PureTrayContext : ApplicationContext
             host.Shortcuts.Enabled = false;
             host.Desktop.Active = false;
             host.ApplyProfile(profile);
-            host.ApplyLight(BridgeManager.LightForSlot(BaseLight, s));
+            host.ApplyLight(MakeSlotLight(globalFb.Brightness, s));
             host.ApplySpeaker(MakeSpeakerSettings(settings.SpeakerEnabled));
             host.ApplyMic(MakeMicSettings(settings.MicEnabled, micMuted));
             host.ControllerOpened = OnControllerOpenedAsync;
@@ -182,6 +207,7 @@ internal sealed class PureTrayContext : ApplicationContext
         manager.ControllersChanged += () =>
         {
             ApplyAudioToAllHosts();
+            ApplyFeedbackToAllHosts();
             uiDirty = true;
         };
 
@@ -217,6 +243,8 @@ internal sealed class PureTrayContext : ApplicationContext
             var idItem = MakeItem("ID: -", null, enabled: false);
             var pauseSlotItem = MakeItem("Pause Controller", (_, _) => OnSlotPauseClicked(idx));
             var renameSlotItem = MakeItem("Rename Controller...", (_, _) => OnSlotRenameClicked(idx));
+            var settingsSlotItem = MakeItem("Controller Settings...", (_, _) => OnSlotSettingsClicked(idx));
+            settingsSlotItem.Tag = "controller_settings";
             var slotSpeakerItem = MakeItem("Speaker", (_, _) => OnSlotSpeakerClicked(idx));
             var slotMicItem = MakeItem("Microphone", (_, _) => OnSlotMicClicked(idx));
             int powerOffMenuIdx = i;
@@ -227,6 +255,7 @@ internal sealed class PureTrayContext : ApplicationContext
             root.DropDownItems.Add(new ToolStripSeparator());
             root.DropDownItems.Add(pauseSlotItem);
             root.DropDownItems.Add(renameSlotItem);
+            root.DropDownItems.Add(settingsSlotItem);
             root.DropDownItems.Add(new ToolStripSeparator());
             root.DropDownItems.Add(slotSpeakerItem);
             root.DropDownItems.Add(slotMicItem);
@@ -239,6 +268,7 @@ internal sealed class PureTrayContext : ApplicationContext
                 IdItem = idItem,
                 PauseItem = pauseSlotItem,
                 RenameItem = renameSlotItem,
+                SettingsItem = settingsSlotItem,
                 SpeakerItem = slotSpeakerItem,
                 MicItem = slotMicItem,
                 PowerOffItem = powerOffSlotItem
@@ -279,12 +309,28 @@ internal sealed class PureTrayContext : ApplicationContext
         autoPowerOffItem.DropDownItems.Add(new ToolStripSeparator());
         autoPowerCustomItem = MakeItem("Custom...", (_, _) => OpenCustomAutoPowerOffDialog());
         autoPowerOffItem.DropDownItems.Add(autoPowerCustomItem);
-        startupItem = MakeItem("Start With Windows", (_, _) => ToggleStartWithWindows());
+        controllerSettingsItem = MakeItem("Controller Settings...", (_, _) => OpenGlobalControllerSettingsDialog());
+        controllerSettingsItem.Tag = "controller_settings";
+        languageItem = MakeItem(AppStrings.LanguageMenu, null);
+        languageItem.Tag = "language";
+        if (languageItem.DropDown is ToolStripDropDownMenu langDrop)
+        {
+            langDrop.Renderer = menu.Renderer;
+            langDrop.BackColor = menu.BackColor;
+            langDrop.ShowImageMargin = false;
+            langDrop.ShowCheckMargin = true;
+        }
+        langEnItem = MakeItem("English", (_, _) => SetLanguage(AppLanguage.En));
+        langIdItem = MakeItem("Bahasa Indonesia", (_, _) => SetLanguage(AppLanguage.Id));
+        languageItem.DropDownItems.Add(langEnItem);
+        languageItem.DropDownItems.Add(langIdItem);
+
+        startupItem = MakeItem(AppStrings.StartWithWindows, (_, _) => ToggleStartWithWindows());
         startupItem.Checked = IsStartWithWindows();
-        resetUsbItem = MakeItem("Reset Virtual USB", (_, _) => _ = ResetVirtualUsbAsync());
-        var logsItem = MakeItem("Open Log Folder", (_, _) => OpenLogFolder());
-        updateItem = MakeItem("Check for Updates", (_, _) => _ = CheckForUpdatesAsync(userInitiated: true));
-        var kofiItem = MakeItem("Support PureSense \uD83D\uDC9C", null);
+        resetUsbItem = MakeItem(AppStrings.ResetVirtualUsb, (_, _) => _ = ResetVirtualUsbAsync());
+        logsItem = MakeItem(AppStrings.OpenLogFolder, (_, _) => OpenLogFolder());
+        updateItem = MakeItem(AppStrings.CheckForUpdates, (_, _) => _ = CheckForUpdatesAsync(userInitiated: true));
+        kofiItem = MakeItem(AppStrings.SupportPureSense, null);
         kofiItem.Tag = "support";
         if (kofiItem.DropDown is ToolStripDropDownMenu supDrop)
         {
@@ -299,7 +345,8 @@ internal sealed class PureTrayContext : ApplicationContext
         takoSubItem.Tag = "tako";
         kofiItem.DropDownItems.Add(kofiSubItem);
         kofiItem.DropDownItems.Add(takoSubItem);
-        var exitItem = MakeItem("Exit", (_, _) => _ = ShutdownAsync(fromSessionEnding: false));
+        exitItem = MakeItem(AppStrings.Exit, (_, _) => _ = ShutdownAsync(fromSessionEnding: false));
+        exitItem.Tag = "danger";
 
         menu.Items.Add(pauseItem);
         menu.Items.Add(turnOffAllItem);
@@ -307,14 +354,17 @@ internal sealed class PureTrayContext : ApplicationContext
         menu.Items.Add(speakerItem);
         menu.Items.Add(micItem);
         menu.Items.Add(autoPowerOffItem);
+        menu.Items.Add(controllerSettingsItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(startupItem);
+        menu.Items.Add(languageItem);
         menu.Items.Add(resetUsbItem);
         menu.Items.Add(logsItem);
         menu.Items.Add(updateItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(kofiItem);
         menu.Items.Add(exitItem);
+        ApplyLanguageToMenus();
         if (_usbWatchdogTimer == null) StartVirtualUsbWatchdog();
         menu.Opening += (_, _) => RefreshUi();
 
@@ -449,16 +499,95 @@ internal sealed class PureTrayContext : ApplicationContext
             Font = menuFont
         };
 
-    private static BridgeProfile MakeProfile() => new(
-        GameHapticsLevel: 1.0,
-        RumbleLevel: 1.0,
-        Feel: RumbleFeel.Punchy,
-        TriggerIntensity: 1.0,
-        LightFromGame: true,
-        FallbackTrigger: null,
-        GameSession: 0,
-        TriggerRumble: TriggerRumbleFeel.Off,
-        XboxTriggerRumbleOn: false);
+    private static BridgeProfile MakeProfile(EffectiveFeedback fb)
+    {
+        double vib = ControllerFeedbackHelper.ToScale(fb.Vibration);
+        double trig = ControllerFeedbackHelper.ToScale(fb.TriggerEffect);
+        return new BridgeProfile(
+            GameHapticsLevel: vib,
+            RumbleLevel: vib,
+            Feel: RumbleFeel.Punchy,
+            TriggerIntensity: trig,
+            LightFromGame: true,
+            FallbackTrigger: null,
+            GameSession: 0,
+            TriggerRumble: TriggerRumbleFeel.Off,
+            XboxTriggerRumbleOn: false)
+        {
+            IndicatorBrightness = ControllerFeedbackHelper.ToCoreBrightness(fb.Brightness)
+        };
+    }
+
+    private static LightSettings MakeSlotLight(IndicatorBrightnessLevel brightness, int slotNumber)
+    {
+        LightSettings adjusted = BaseLight with
+        {
+            Brightness = ControllerFeedbackHelper.ToIdleLightbarBrightness(brightness),
+            Options = BaseLight.Options with
+            {
+                PlayerBrightness = ControllerFeedbackHelper.ToCoreBrightness(brightness)
+            }
+        };
+        return BridgeManager.LightForSlot(adjusted, slotNumber);
+    }
+
+    private EffectiveFeedback GetGlobalFeedback() =>
+        new(settings.GlobalVibration, settings.GlobalTriggerEffect, settings.GlobalBrightness);
+
+    private EffectiveFeedback GetEffectiveFeedback(string? hwId)
+    {
+        EffectiveFeedback g = GetGlobalFeedback();
+        if (!string.IsNullOrEmpty(hwId) && feedbackOverrides.TryGetValue(hwId, out ControllerFeedbackOverride? ov) && ov != null)
+        {
+            return new EffectiveFeedback(
+                ov.Vibration ?? g.Vibration,
+                ov.TriggerEffect ?? g.TriggerEffect,
+                ov.Brightness ?? g.Brightness);
+        }
+        return g;
+    }
+
+    private bool HasFeedbackOverride(string? hwId) =>
+        !string.IsNullOrEmpty(hwId)
+        && feedbackOverrides.TryGetValue(hwId, out ControllerFeedbackOverride? ov)
+        && ov != null
+        && ov.HasAnyOverride;
+
+    private int CountFeedbackOverrides()
+    {
+        int n = 0;
+        foreach (ControllerFeedbackOverride ov in feedbackOverrides.Values)
+        {
+            if (ov != null && ov.HasAnyOverride) n++;
+        }
+        return n;
+    }
+
+    private void ApplyFeedbackForSlot(int slotNumber, string? hwId)
+    {
+        EffectiveFeedback eff = GetEffectiveFeedback(hwId);
+        BridgeHost host = manager.Host(slotNumber);
+        host.ApplyProfile(MakeProfile(eff));
+        host.ApplyLight(MakeSlotLight(eff.Brightness, slotNumber));
+    }
+
+    private void ApplyFeedbackToAllHosts()
+    {
+        IReadOnlyList<ControllerSlot> slots = manager.Controllers;
+        var slotHwMap = new Dictionary<int, string>();
+        foreach (ControllerSlot c in slots)
+        {
+            slotHwMap[c.Slot] = ResolveHardwareId(c);
+        }
+        _ = Task.Run(() =>
+        {
+            for (int slot = 1; slot <= BridgeManager.MaxControllers; slot++)
+            {
+                slotHwMap.TryGetValue(slot, out string? hwId);
+                ApplyFeedbackForSlot(slot, hwId);
+            }
+        });
+    }
 
     private static SpeakerSettings MakeSpeakerSettings(bool enabled) =>
         new(Enabled: enabled, SpeakerVolume: 1.0, HeadphoneVolume: 1.0);
@@ -560,7 +689,8 @@ internal sealed class PureTrayContext : ApplicationContext
             ControllerNames = new Dictionary<string, string>(controllerNames, StringComparer.OrdinalIgnoreCase),
             ControllerSpeakerOverrides = new Dictionary<string, bool>(speakerOverrides, StringComparer.OrdinalIgnoreCase),
             ControllerMicOverrides = new Dictionary<string, bool>(micOverrides, StringComparer.OrdinalIgnoreCase),
-            ControllerMicMuted = new Dictionary<string, bool>(micMutedByHwId, StringComparer.OrdinalIgnoreCase)
+            ControllerMicMuted = new Dictionary<string, bool>(micMutedByHwId, StringComparer.OrdinalIgnoreCase),
+            ControllerFeedbackOverrides = new Dictionary<string, ControllerFeedbackOverride>(feedbackOverrides, StringComparer.OrdinalIgnoreCase)
         };
         SaveSettings(settings);
     }
@@ -1067,15 +1197,59 @@ internal sealed class PureTrayContext : ApplicationContext
         UpdateAutoPowerOffMenu();
     }
 
+    private void SetLanguage(AppLanguage lang)
+    {
+        AppStrings.Current = lang;
+        settings = settings with { Language = AppStrings.Code };
+        PersistSettings();
+        WriteLog($"language -> {AppStrings.Code}");
+        ApplyLanguageToMenus();
+        RefreshUi();
+        CloseActiveSettingsDialog();
+    }
+
+    private void ApplyLanguageToMenus()
+    {
+        if (languageItem != null)
+        {
+            languageItem.Text = AppStrings.LanguageMenu;
+            langEnItem.Checked = !AppStrings.IsId;
+            langIdItem.Checked = AppStrings.IsId;
+        }
+        if (turnOffAllItem != null) turnOffAllItem.Text = AppStrings.TurnOffAll;
+        if (speakerItem != null) speakerItem.Text = AppStrings.ControllerSpeaker;
+        if (micItem != null) micItem.Text = AppStrings.ControllerMicrophone;
+        if (controllerSettingsItem != null) controllerSettingsItem.Text = AppStrings.ControllerSettingsMenu;
+        if (startupItem != null) startupItem.Text = AppStrings.StartWithWindows;
+        if (resetUsbItem != null) resetUsbItem.Text = AppStrings.ResetVirtualUsb;
+        if (logsItem != null) logsItem.Text = AppStrings.OpenLogFolder;
+        if (kofiItem != null) kofiItem.Text = AppStrings.SupportPureSense;
+        if (exitItem != null) exitItem.Text = AppStrings.Exit;
+        if (updateItem != null && !checkingUpdate)
+        {
+            updateItem.Text = pendingUpdate is { IsUpdateAvailable: true } pu
+                ? AppStrings.UpdateAvailableMenu(pu.LatestVersion)
+                : AppStrings.CheckForUpdates;
+        }
+        foreach (SlotMenuGroup g in slotMenus)
+        {
+            if (g == null) continue;
+            g.RenameItem.Text = AppStrings.RenameController;
+            g.PowerOffItem.Text = AppStrings.TurnOffController;
+        }
+        UpdateAutoPowerOffMenu();
+    }
+
     private void UpdateAutoPowerOffMenu()
     {
         if (autoPowerOffItem == null) return;
         int mins = System.Math.Clamp(settings.AutoPowerOffMinutes, 0, 240);
-        autoPowerOffItem.Text = mins == 0 ? "Auto Power Off: Off" : $"Auto Power Off: {mins} min";
+        autoPowerOffItem.Text = AppStrings.AutoPowerOffLabel(mins);
         autoPowerOffItem.Tag = mins > 0 ? "autopower_on" : "autopower_off";
         bool isPreset = false;
         foreach (var kv in autoPowerPresetItems)
         {
+            kv.Value.Text = kv.Key == 0 ? AppStrings.AutoPowerDontTurnOff : AppStrings.AutoPowerAfterMinutes(kv.Key);
             bool match = kv.Key == mins;
             kv.Value.Checked = match;
             if (match) isPreset = true;
@@ -1083,7 +1257,7 @@ internal sealed class PureTrayContext : ApplicationContext
         if (autoPowerCustomItem != null)
         {
             autoPowerCustomItem.Checked = mins > 0 && !isPreset;
-            autoPowerCustomItem.Text = (mins > 0 && !isPreset) ? $"Custom ({mins} min)..." : "Custom...";
+            autoPowerCustomItem.Text = (mins > 0 && !isPreset) ? AppStrings.AutoPowerCustomVal(mins) : AppStrings.AutoPowerCustom;
         }
     }
 
@@ -1094,6 +1268,156 @@ internal sealed class PureTrayContext : ApplicationContext
         {
             SetAutoPowerOffMinutes(dlg.Minutes);
         }
+    }
+
+    private void CloseActiveSettingsDialog()
+    {
+        if (activeSettingsDialog != null && !activeSettingsDialog.IsDisposed)
+        {
+            try { activeSettingsDialog.Close(); } catch { }
+        }
+        activeSettingsDialog = null;
+    }
+
+    private void OpenGlobalControllerSettingsDialog()
+    {
+        if (exiting) return;
+        CloseActiveSettingsDialog();
+        var dlg = new ControllerSettingsDialog(
+            scopeTitle: "Global Defaults",
+            isPerController: false,
+            getGlobal: GetGlobalFeedback,
+            getOverride: null,
+            getOverrideCount: CountFeedbackOverrides,
+            onVibrationChanged: level =>
+            {
+                IntensityLevel next = level ?? IntensityLevel.Strong;
+                settings = settings with { GlobalVibration = next };
+                PersistSettings();
+                WriteLog($"global vibration -> {next}");
+                ApplyFeedbackToAllHosts();
+                uiDirty = true;
+            },
+            onTriggerChanged: level =>
+            {
+                IntensityLevel next = level ?? IntensityLevel.Strong;
+                settings = settings with { GlobalTriggerEffect = next };
+                PersistSettings();
+                WriteLog($"global trigger effect -> {next}");
+                ApplyFeedbackToAllHosts();
+                uiDirty = true;
+            },
+            onBrightnessChanged: level =>
+            {
+                IndicatorBrightnessLevel next = level ?? IndicatorBrightnessLevel.Bright;
+                settings = settings with { GlobalBrightness = next };
+                PersistSettings();
+                WriteLog($"global indicator brightness -> {next}");
+                ApplyFeedbackToAllHosts();
+                uiDirty = true;
+            },
+            onResetAll: () =>
+            {
+                settings = settings with
+                {
+                    GlobalVibration = IntensityLevel.Strong,
+                    GlobalTriggerEffect = IntensityLevel.Strong,
+                    GlobalBrightness = IndicatorBrightnessLevel.Bright
+                };
+                PersistSettings();
+                WriteLog("global controller settings -> reset to PS5 defaults");
+                ApplyFeedbackToAllHosts();
+                uiDirty = true;
+            },
+            onResetAllControllers: () =>
+            {
+                feedbackOverrides.Clear();
+                settings = settings with
+                {
+                    GlobalVibration = IntensityLevel.Strong,
+                    GlobalTriggerEffect = IntensityLevel.Strong,
+                    GlobalBrightness = IndicatorBrightnessLevel.Bright
+                };
+                PersistSettings();
+                WriteLog("all controllers + global settings -> reset to PS5 defaults");
+                ApplyFeedbackToAllHosts();
+                uiDirty = true;
+            });
+        activeSettingsDialog = dlg;
+        dlg.FormClosed += (_, _) =>
+        {
+            if (ReferenceEquals(activeSettingsDialog, dlg)) activeSettingsDialog = null;
+            dlg.Dispose();
+        };
+        dlg.Show();
+        dlg.Activate();
+    }
+
+    private void OnSlotSettingsClicked(int index)
+    {
+        if (exiting || index < 0 || index >= slotMenus.Length) return;
+        SlotMenuGroup g = slotMenus[index];
+        if (string.IsNullOrEmpty(g.HardwareId)) return;
+
+        string hwId = g.HardwareId;
+        int slotNum = g.SlotNumber;
+        string title = $"P{slotNum}: {(string.IsNullOrWhiteSpace(g.DefaultName) ? hwId : g.DefaultName)}";
+        if (controllerNames.TryGetValue(hwId, out string? custom) && !string.IsNullOrWhiteSpace(custom))
+        {
+            title = $"P{slotNum}: {custom.Trim()}";
+        }
+
+        CloseActiveSettingsDialog();
+        var dlg = new ControllerSettingsDialog(
+            scopeTitle: title,
+            isPerController: true,
+            getGlobal: GetGlobalFeedback,
+            getOverride: () => feedbackOverrides.TryGetValue(hwId, out ControllerFeedbackOverride? ov) ? ov : null,
+            getOverrideCount: null,
+            onVibrationChanged: level => UpdateControllerFeedbackOverride(hwId, slotNum, cur => cur with { Vibration = level }, $"vibration -> {(level?.ToString() ?? "Global")}"),
+            onTriggerChanged: level => UpdateControllerFeedbackOverride(hwId, slotNum, cur => cur with { TriggerEffect = level }, $"trigger effect -> {(level?.ToString() ?? "Global")}"),
+            onBrightnessChanged: level => UpdateControllerFeedbackOverride(hwId, slotNum, cur => cur with { Brightness = level }, $"indicator brightness -> {(level?.ToString() ?? "Global")}"),
+            onResetAll: () =>
+            {
+                feedbackOverrides.Remove(hwId);
+                PersistSettings();
+                WriteLog($"P{slotNum} ({hwId}): controller settings -> reset to global");
+                _ = Task.Run(() => ApplyFeedbackForSlot(slotNum, hwId));
+                uiDirty = true;
+            },
+            onResetAllControllers: null);
+        activeSettingsDialog = dlg;
+        dlg.FormClosed += (_, _) =>
+        {
+            if (ReferenceEquals(activeSettingsDialog, dlg)) activeSettingsDialog = null;
+            dlg.Dispose();
+        };
+        dlg.Show();
+        dlg.Activate();
+    }
+
+    private void UpdateControllerFeedbackOverride(
+        string hwId,
+        int slotNum,
+        Func<ControllerFeedbackOverride, ControllerFeedbackOverride> mutate,
+        string logDetail)
+    {
+        ControllerFeedbackOverride current = feedbackOverrides.TryGetValue(hwId, out ControllerFeedbackOverride? existing) && existing != null
+            ? existing
+            : new ControllerFeedbackOverride();
+        ControllerFeedbackOverride next = mutate(current);
+        if (next.HasAnyOverride)
+        {
+            feedbackOverrides[hwId] = next;
+        }
+        else
+        {
+            feedbackOverrides.Remove(hwId);
+        }
+        PersistSettings();
+        WriteLog($"P{slotNum} ({hwId}): {logDetail}");
+        _ = Task.Run(() => ApplyFeedbackForSlot(slotNum, hwId));
+        uiDirty = true;
     }
 
     private async Task OnSlotPowerOffClickedAsync(int idx)
@@ -1141,7 +1465,7 @@ internal sealed class PureTrayContext : ApplicationContext
 
             if (userInitiated && updateItem != null)
             {
-                updateItem.Text = "Checking for Updates...";
+                updateItem.Text = AppStrings.CheckingForUpdates;
                 updateItem.Enabled = false;
             }
 
@@ -1151,7 +1475,7 @@ internal sealed class PureTrayContext : ApplicationContext
                 pendingUpdate = info;
                 if (updateItem != null)
                 {
-                    updateItem.Text = $"Update Available (v{info.LatestVersion})!";
+                    updateItem.Text = AppStrings.UpdateAvailableMenu(info.LatestVersion);
                     updateItem.Tag = "update_ready";
                     updateItem.Enabled = true;
                 }
@@ -1163,7 +1487,7 @@ internal sealed class PureTrayContext : ApplicationContext
                 }
                 else
                 {
-                try { trayIcon.ShowBalloonTip(6000, "PureSense Update", $"PureSense v{info.LatestVersion} is available! Right-click PureSense to install.", System.Windows.Forms.ToolTipIcon.Info); } catch { }
+                try { trayIcon.ShowBalloonTip(6000, AppStrings.UpdateBalloonTitle, AppStrings.UpdateBalloonBody(info.LatestVersion), System.Windows.Forms.ToolTipIcon.Info); } catch { }
                 }
             }
             else
@@ -1187,13 +1511,13 @@ internal sealed class PureTrayContext : ApplicationContext
             WriteLog("update check failed: " + ex.Message);
             if (updateItem != null)
             {
-                updateItem.Text = pendingUpdate != null ? $"Update Available (v{pendingUpdate.LatestVersion})!" : "Check for Updates";
+                updateItem.Text = pendingUpdate != null ? AppStrings.UpdateAvailableMenu(pendingUpdate.LatestVersion) : AppStrings.CheckForUpdates;
                 updateItem.Enabled = true;
             }
             if (userInitiated)
             {
                 var fallback = new AppUpdateInfo(Program.AppVersion, Program.AppVersion, false, "https://github.com/bennytimotius/PureSense/releases/latest", null, null, "");
-                using var dlg = new UpdateDialog(fallback, "Could not reach GitHub: " + ex.Message);
+                using var dlg = new UpdateDialog(fallback, AppStrings.UpdateReachGithubError(ex.Message));
                 dlg.ShowDialog();
             }
         }
@@ -1246,13 +1570,13 @@ internal sealed class PureTrayContext : ApplicationContext
             string displayName = GetDisplayName(c, hwId);
             string defaultName = $"{(c.Device.IsEdge ? "DualSense Edge" : "DualSense")} [{ShortTag(hwId)}]";
 
-            string stateText = resettingUsb ? "Resetting USB..." : (paused || slotPaused ? "Paused" : st.State switch
+            string stateText = resettingUsb ? AppStrings.StateResettingUsb : (paused || slotPaused ? AppStrings.StatePaused : st.State switch
             {
-                BridgeState.Running => "Connected",
-                BridgeState.Connecting => "Connecting...",
-                BridgeState.WaitingForController => "Waiting...",
-                BridgeState.Error => $"Error ({st.LastError})",
-                _ => "Stopped"
+                BridgeState.Running => AppStrings.StateConnected,
+                BridgeState.Connecting => AppStrings.StateConnecting,
+                BridgeState.WaitingForController => AppStrings.StateWaiting,
+                BridgeState.Error => AppStrings.StateError(st.LastError),
+                _ => AppStrings.StateStopped
             });
             string batText = paused || resettingUsb || slotPaused ? string.Empty : FormatBattery(st.Battery);
 
@@ -1267,20 +1591,21 @@ internal sealed class PureTrayContext : ApplicationContext
             g.Root.Visible = true;
             g.IdItem.Text = $"ID: {hwId}";
             g.PauseItem.Enabled = !paused && !resettingUsb;
-            g.PauseItem.Text = paused ? "Global Pause Active" : (slotPaused ? "Resume Controller" : "Pause Controller");
+            g.PauseItem.Text = paused ? AppStrings.GlobalPauseActive : (slotPaused ? AppStrings.ResumeController : AppStrings.PauseController);
+            g.SettingsItem.Text = HasFeedbackOverride(hwId) ? AppStrings.ControllerSettingsCustomMenu : AppStrings.ControllerSettingsMenu;
 
             bool effSpeaker = GetEffectiveSpeaker(hwId);
             g.SpeakerItem.Enabled = settings.SpeakerEnabled;
             g.SpeakerItem.Checked = effSpeaker;
-            g.SpeakerItem.Text = settings.SpeakerEnabled ? "Speaker" : "Speaker (Global Off)";
+            g.SpeakerItem.Text = settings.SpeakerEnabled ? AppStrings.Speaker : AppStrings.SpeakerGlobalOff;
 
             bool effMic = GetEffectiveMic(hwId);
             bool slotMuted = IsSlotMicMuted(hwId);
             g.MicItem.Enabled = settings.MicEnabled;
             g.MicItem.Checked = effMic;
             g.MicItem.Text = !settings.MicEnabled
-                ? "Microphone (Global Off)"
-                : (effMic && slotMuted ? "Microphone (Muted)" : "Microphone");
+                ? AppStrings.MicrophoneGlobalOff
+                : (effMic && slotMuted ? AppStrings.MicrophoneMuted : AppStrings.Microphone);
             g.PowerOffItem.Enabled = !resettingUsb && st.State == BridgeState.Running;
         }
 
@@ -1294,32 +1619,32 @@ internal sealed class PureTrayContext : ApplicationContext
         string ver = $"PureSense v{Program.AppVersion}";
         if (resettingUsb)
         {
-            headerItem.Text = $"{ver} - Resetting Virtual USB...";
+            headerItem.Text = $"{ver} - {AppStrings.HeaderResettingUsb}";
             trayIcon.Icon = iconPaused;
-            trayIcon.Text = TruncateTooltip($"{ver} - Resetting USB");
+            trayIcon.Text = TruncateTooltip($"{ver} - {AppStrings.TooltipResettingUsb}");
         }
         else if (paused)
         {
-            headerItem.Text = $"{ver} - Paused (Controllers Free)";
-            pauseItem.Text = "Resume All";
+            headerItem.Text = $"{ver} - {AppStrings.HeaderPaused}";
+            pauseItem.Text = AppStrings.ResumeAll;
             trayIcon.Icon = iconPaused;
-            trayIcon.Text = TruncateTooltip($"{ver} - Paused");
+            trayIcon.Text = TruncateTooltip($"{ver} - {AppStrings.TooltipPaused}");
         }
         else if (runningCount > 0)
         {
-            string baseSuffix = runningCount == 1 ? "1 DualSense active" : $"{runningCount} DualSense active";
-            string suffix = individualPausedCount > 0 ? $"{baseSuffix} ({individualPausedCount} paused)" : baseSuffix;
+            string baseSuffix = AppStrings.ActiveCount(runningCount);
+            string suffix = individualPausedCount > 0 ? $"{baseSuffix}{AppStrings.PausedCount(individualPausedCount)}" : baseSuffix;
             headerItem.Text = $"{ver} - {suffix}";
-            pauseItem.Text = "Pause All (Free Controllers)";
+            pauseItem.Text = AppStrings.PauseAll;
             trayIcon.Icon = iconActive;
             trayIcon.Text = TruncateTooltip($"{ver} - {suffix}");
         }
         else if (slots.Count > 0 && individualPausedCount == slots.Count)
         {
-            headerItem.Text = $"{ver} - All Controllers Paused";
-            pauseItem.Text = "Pause All (Free Controllers)";
+            headerItem.Text = $"{ver} - {AppStrings.HeaderAllPaused}";
+            pauseItem.Text = AppStrings.PauseAll;
             trayIcon.Icon = iconPaused;
-            trayIcon.Text = TruncateTooltip($"{ver} - All Paused");
+            trayIcon.Text = TruncateTooltip($"{ver} - {AppStrings.TooltipAllPaused}");
         }
         else
         {
@@ -1329,10 +1654,10 @@ internal sealed class PureTrayContext : ApplicationContext
                 statusFallbackItem.Text = $"Status: {primaryStatus.LastError}";
                 statusFallbackItem.Visible = true;
             }
-            headerItem.Text = $"{ver} - Waiting for controller...";
-            pauseItem.Text = "Pause All (Free Controllers)";
+            headerItem.Text = $"{ver} - {AppStrings.HeaderWaiting}";
+            pauseItem.Text = AppStrings.PauseAll;
             trayIcon.Icon = iconWaiting;
-            trayIcon.Text = TruncateTooltip($"{ver} - Waiting for DualSense");
+            trayIcon.Text = TruncateTooltip($"{ver} - {AppStrings.TooltipWaiting}");
         }
     }
 
@@ -1340,8 +1665,8 @@ internal sealed class PureTrayContext : ApplicationContext
     {
         if (battery is not { } b) return string.Empty;
         bool charging = b.State == ChargeState.Charging;
-        if (b.LevelKnown) return charging ? $" (Charging {b.Percent}%)" : $" ({b.Percent}%)";
-        return charging ? " (Charging)" : string.Empty;
+        if (b.LevelKnown) return charging ? AppStrings.BatteryChargingPct(b.Percent) : $" ({b.Percent}%)";
+        return charging ? AppStrings.BatteryCharging : string.Empty;
     }
 
     private static string TruncateTooltip(string text) =>
@@ -1620,7 +1945,7 @@ internal sealed class RenameControllerDialog : Form
 
     public RenameControllerDialog(int slot, string hardwareId, string currentName, string defaultName)
     {
-        Text = $"Rename Controller (P{slot})";
+        Text = AppStrings.RenameTitle(slot);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
@@ -1650,7 +1975,7 @@ internal sealed class RenameControllerDialog : Form
 
         var idLabel = new Label
         {
-            Text = $"Hardware ID: {hardwareId}",
+            Text = AppStrings.RenameHwId(hardwareId),
             Location = new Point(18, 16),
             Size = new Size(340, 20),
             ForeColor = Color.FromArgb(103, 232, 249),
@@ -1659,7 +1984,7 @@ internal sealed class RenameControllerDialog : Form
 
         var hintLabel = new Label
         {
-            Text = $"Custom name (blank = {defaultName})",
+            Text = AppStrings.RenameHint(defaultName),
             Location = new Point(18, 40),
             Size = new Size(340, 20),
             ForeColor = Color.FromArgb(148, 163, 184)
@@ -1677,7 +2002,7 @@ internal sealed class RenameControllerDialog : Form
             Font = new Font("Segoe UI", 10f, FontStyle.Regular)
         };
 
-        var resetBtn = MakeButton("Reset", new Point(18, 114), new Size(88, 34), Color.FromArgb(30, 41, 66), Color.FromArgb(203, 213, 225));
+        var resetBtn = MakeButton(AppStrings.BtnReset, new Point(18, 114), new Size(88, 34), Color.FromArgb(30, 41, 66), Color.FromArgb(203, 213, 225));
         resetBtn.Click += (_, _) =>
         {
             inputBox.Text = string.Empty;
@@ -1685,10 +2010,10 @@ internal sealed class RenameControllerDialog : Form
             Close();
         };
 
-        var cancelBtn = MakeButton("Cancel", new Point(172, 114), new Size(88, 34), Color.FromArgb(30, 41, 66), Color.FromArgb(203, 213, 225));
+        var cancelBtn = MakeButton(AppStrings.BtnCancel, new Point(172, 114), new Size(88, 34), Color.FromArgb(30, 41, 66), Color.FromArgb(203, 213, 225));
         cancelBtn.DialogResult = DialogResult.Cancel;
 
-        var saveBtn = MakeButton("Save", new Point(268, 114), new Size(90, 34), Color.FromArgb(56, 189, 248), Color.FromArgb(11, 15, 25));
+        var saveBtn = MakeButton(AppStrings.BtnSave, new Point(268, 114), new Size(90, 34), Color.FromArgb(56, 189, 248), Color.FromArgb(11, 15, 25));
         saveBtn.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
         saveBtn.DialogResult = DialogResult.OK;
 
@@ -1834,6 +2159,7 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
             bool isPowerOff = tag == "poweroff";
             bool isAutoPowerOn = tag == "autopower_on";
             bool isAutoPowerOff = tag == "autopower_off";
+            bool isCtrlSettings = tag == "controller_settings";
             bool isDanger = isPowerOff || tag == "danger" || string.Equals(e.Item.Text, "Exit", System.StringComparison.OrdinalIgnoreCase);
 
             int kMaxW = e.ToolStrip != null ? e.ToolStrip.ClientSize.Width : e.Item.Width;
@@ -1860,14 +2186,18 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
                             ? System.Drawing.Color.FromArgb(68, 24, 30)
                             : isAutoPowerOn
                                 ? System.Drawing.Color.FromArgb(18, 56, 46)
-                                : System.Drawing.Color.FromArgb(26, 39, 64);
+                                : isCtrlSettings
+                                    ? System.Drawing.Color.FromArgb(60, 46, 20)
+                                    : System.Drawing.Color.FromArgb(26, 39, 64);
                     var penColor = isKofi
                         ? System.Drawing.Color.FromArgb(168, 114, 72) : isTako ? System.Drawing.Color.FromArgb(200, 90, 142) : isUpdateReady ? System.Drawing.Color.FromArgb(72, 186, 240)
                         : isDanger
                             ? System.Drawing.Color.FromArgb(165, 58, 68)
                             : isAutoPowerOn
                                 ? System.Drawing.Color.FromArgb(56, 152, 120)
-                                : System.Drawing.Color.FromArgb(56, 94, 142);
+                                : isCtrlSettings
+                                    ? System.Drawing.Color.FromArgb(176, 138, 62)
+                                    : System.Drawing.Color.FromArgb(56, 94, 142);
                     using (var kFill = new System.Drawing.SolidBrush(fillColor))
                         e.Graphics.FillPath(kFill, kPath);
                     using (var kPen = new System.Drawing.Pen(penColor, 1f))
@@ -1913,6 +2243,31 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
                 e.Graphics.DrawEllipse(cPen, cx - 5.2f, cy - 5.2f, 10.4f, 10.4f);
                 e.Graphics.DrawLine(cPen, cx, cy, cx, cy - 2.9f);
                 e.Graphics.DrawLine(cPen, cx, cy, cx + 2.5f, cy + 1.0f);
+                e.Graphics.SmoothingMode = kPrev;
+            }
+            else if (isCtrlSettings)
+            {
+                var kPrev = e.Graphics.SmoothingMode;
+                e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                var iconColor = e.Item.Selected
+                    ? System.Drawing.Color.FromArgb(255, 224, 146)
+                    : System.Drawing.Color.FromArgb(246, 200, 110);
+                float cx = kLeft + 12.5f;
+                float cy = e.Item.Height / 2f;
+                using var sPen = new System.Drawing.Pen(iconColor, 1.4f)
+                {
+                    StartCap = System.Drawing.Drawing2D.LineCap.Round,
+                    EndCap = System.Drawing.Drawing2D.LineCap.Round
+                };
+                using var sBrush = new System.Drawing.SolidBrush(iconColor);
+                float x1 = cx - 5.2f;
+                float x2 = cx + 5.2f;
+                e.Graphics.DrawLine(sPen, x1, cy - 3.6f, x2, cy - 3.6f);
+                e.Graphics.DrawLine(sPen, x1, cy, x2, cy);
+                e.Graphics.DrawLine(sPen, x1, cy + 3.6f, x2, cy + 3.6f);
+                e.Graphics.FillEllipse(sBrush, cx - 3.0f, cy - 5.1f, 3.0f, 3.0f);
+                e.Graphics.FillEllipse(sBrush, cx + 0.6f, cy - 1.5f, 3.0f, 3.0f);
+                e.Graphics.FillEllipse(sBrush, cx - 1.6f, cy + 2.1f, 3.0f, 3.0f);
                 e.Graphics.SmoothingMode = kPrev;
             }
         }
@@ -1978,6 +2333,15 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
                 base.OnRenderItemText(e);
                 return;
             }
+            // puresense-ctrlsettings-text
+            if (e.Item.Tag as string == "controller_settings")
+            {
+                e.TextColor = e.Item.Selected
+                    ? System.Drawing.Color.FromArgb(255, 228, 160)
+                    : System.Drawing.Color.FromArgb(246, 200, 110);
+                base.OnRenderItemText(e);
+                return;
+            }
             // puresense-autopower-text
             if (e.Item.Tag as string == "autopower_on")
             {
@@ -2025,7 +2389,7 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
                 ? Color.FromArgb(244, 248, 255)
                 : TextMuted;
         }
-        else if (e.Item.Selected && string.Equals(txt, "Exit", StringComparison.OrdinalIgnoreCase))
+        else if (e.Item.Selected && (tag == "danger" || string.Equals(txt, "Exit", StringComparison.OrdinalIgnoreCase)))
         {
             e.TextColor = Color.FromArgb(252, 165, 165);
         }
@@ -2092,7 +2456,7 @@ internal sealed class AutoPowerOffDialog : Form
 
     public AutoPowerOffDialog(int currentMinutes)
     {
-        Text = "Custom Auto Power Off";
+        Text = AppStrings.AutoPowerDialogTitle;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
@@ -2122,7 +2486,7 @@ internal sealed class AutoPowerOffDialog : Form
 
         var title = new Label
         {
-            Text = "Idle Auto Power Off",
+            Text = AppStrings.AutoPowerDialogHeader,
             Location = new Point(16, 14),
             AutoSize = true,
             Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
@@ -2131,7 +2495,7 @@ internal sealed class AutoPowerOffDialog : Form
 
         var prompt = new Label
         {
-            Text = "Idle minutes (1 - 240, or 0 for Off)",
+            Text = AppStrings.AutoPowerDialogPrompt,
             Location = new Point(16, 38),
             AutoSize = true,
             ForeColor = Color.FromArgb(182, 196, 218)
@@ -2157,7 +2521,7 @@ internal sealed class AutoPowerOffDialog : Form
 
         var cancelBtn = new Button
         {
-            Text = "Cancel",
+            Text = AppStrings.BtnCancel,
             Location = new Point(180, 120),
             Size = new Size(86, 32),
             FlatStyle = FlatStyle.Flat,
@@ -2170,7 +2534,7 @@ internal sealed class AutoPowerOffDialog : Form
 
         var saveBtn = new Button
         {
-            Text = "Save",
+            Text = AppStrings.BtnSave,
             Location = new Point(274, 120),
             Size = new Size(86, 32),
             FlatStyle = FlatStyle.Flat,
@@ -2191,7 +2555,7 @@ internal sealed class AutoPowerOffDialog : Form
             }
             else
             {
-                errorLabel.Text = "Enter a whole number between 0 and 240.";
+                errorLabel.Text = AppStrings.AutoPowerDialogError;
                 minutesBox.Focus();
                 minutesBox.SelectAll();
             }

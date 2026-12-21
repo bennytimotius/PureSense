@@ -10,6 +10,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using PureSense;
 
 internal sealed record AppUpdateInfo(
     string CurrentVersion,
@@ -192,7 +193,7 @@ internal sealed class UpdateDialog : Form
         bool hasError = !string.IsNullOrEmpty(errorMessage);
         bool hasUpdate = !hasError && info.IsUpdateAvailable;
 
-        Text = hasUpdate ? $"PureSense v{info.LatestVersion} Available" : "PureSense Updates";
+        Text = hasUpdate ? AppStrings.UpdateWindowAvail(info.LatestVersion) : AppStrings.UpdateWindowTitle;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
@@ -223,10 +224,10 @@ internal sealed class UpdateDialog : Form
         var title = new Label
         {
             Text = hasError
-                ? "Could not check for updates"
+                ? AppStrings.UpdateErrTitle
                 : hasUpdate
-                    ? $"Update Available: v{info.LatestVersion}"
-                    : "You're up to date!",
+                    ? AppStrings.UpdateAvailHeader(info.LatestVersion)
+                    : AppStrings.UpdateUpToDateHeader,
             Location = new Point(20, 16),
             AutoSize = true,
             Font = new Font("Segoe UI", 11.5f, FontStyle.Bold),
@@ -243,8 +244,8 @@ internal sealed class UpdateDialog : Form
             Text = hasError
                 ? errorMessage!
                 : hasUpdate
-                    ? $"Installed: v{info.CurrentVersion}  \u2192  Latest: v{info.LatestVersion}"
-                    : $"PureSense v{info.CurrentVersion} is the latest release.",
+                    ? AppStrings.UpdateInstalledToLatest(info.CurrentVersion, info.LatestVersion)
+                    : AppStrings.UpdateLatestMsg(info.CurrentVersion),
             Location = new Point(20, 46),
             Size = new Size(ClientSize.Width - 40, hasError ? 48 : 24),
             ForeColor = Color.FromArgb(184, 200, 224)
@@ -292,7 +293,7 @@ internal sealed class UpdateDialog : Form
             };
 
             string rawNotes = string.IsNullOrWhiteSpace(info.Notes)
-                ? "Visit GitHub Releases for the full changelog."
+                ? AppStrings.UpdateDefaultNotes
                 : info.Notes;
             RenderMarkdownNotes(notesBox, rawNotes);
 
@@ -331,7 +332,7 @@ internal sealed class UpdateDialog : Form
 
             closeBtn = new Button
             {
-                Text = "Later",
+                Text = AppStrings.UpdateBtnLater,
                 Location = new Point(closeX, btnY),
                 Size = new Size(closeW, 36),
                 FlatStyle = FlatStyle.Flat,
@@ -345,7 +346,7 @@ internal sealed class UpdateDialog : Form
 
             installBtn = new Button
             {
-                Text = string.IsNullOrEmpty(info.InstallerUrl) ? "Open Release" : "Download && Install",
+                Text = string.IsNullOrEmpty(info.InstallerUrl) ? AppStrings.UpdateBtnOpenRelease : AppStrings.UpdateBtnDownloadInstall,
                 Location = new Point(installX, btnY),
                 Size = new Size(installW, 36),
                 FlatStyle = FlatStyle.Flat,
@@ -371,7 +372,7 @@ internal sealed class UpdateDialog : Form
         {
             var githubBtn = new Button
             {
-                Text = "Releases",
+                Text = AppStrings.UpdateBtnReleases,
                 Location = new Point(20, 114),
                 Size = new Size(104, 36),
                 FlatStyle = FlatStyle.Flat,
@@ -532,26 +533,26 @@ internal sealed class UpdateDialog : Form
         }
 
         if (installBtn != null) installBtn.Enabled = false;
-        closeBtn.Text = "Cancel";
+        closeBtn.Text = AppStrings.BtnCancel;
         if (progressBar != null)
         {
             progressBar.Value = 0;
             progressBar.Visible = true;
         }
-        statusLabel.Text = "Downloading update...";
+        statusLabel.Text = AppStrings.UpdateDownloading;
 
         dlCts = new CancellationTokenSource();
         var progress = new Progress<int>(pct =>
         {
             if (IsDisposed) return;
             if (progressBar != null) progressBar.Value = pct;
-            statusLabel.Text = $"Downloading update... {pct}%";
+            statusLabel.Text = AppStrings.UpdateDownloadingPct(pct);
         });
 
         try
         {
             string exePath = await AppUpdater.DownloadInstallerAsync(info, progress, dlCts.Token);
-            statusLabel.Text = "Installing update silently... PureSense will restart shortly.";
+            statusLabel.Text = AppStrings.UpdateInstalling;
             closeBtn.Enabled = false;
 
             string appExe = Environment.ProcessPath
@@ -600,15 +601,15 @@ internal sealed class UpdateDialog : Form
         }
         catch (OperationCanceledException)
         {
-            statusLabel.Text = "Download cancelled.";
+            statusLabel.Text = AppStrings.UpdateCancelled;
             if (installBtn != null) installBtn.Enabled = true;
-            closeBtn.Text = "Later";
+            closeBtn.Text = AppStrings.UpdateBtnLater;
         }
         catch (Exception ex)
         {
-            statusLabel.Text = "Download failed: " + ex.Message;
+            statusLabel.Text = AppStrings.UpdateFailed(ex.Message);
             if (installBtn != null) installBtn.Enabled = true;
-            closeBtn.Text = "Later";
+            closeBtn.Text = AppStrings.UpdateBtnLater;
         }
     }
 }
@@ -620,7 +621,7 @@ internal sealed class UpdateCompleteDialog : Form
 
     public UpdateCompleteDialog(string oldVersion, string newVersion)
     {
-        Text = "PureSense Updated";
+        Text = AppStrings.UpdateCompleteTitle;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
@@ -669,7 +670,7 @@ internal sealed class UpdateCompleteDialog : Form
 
         var title = new Label
         {
-            Text = "Update Successful!",
+            Text = AppStrings.UpdateCompleteHeader,
             Location = new Point(58, 18),
             AutoSize = true,
             Font = new Font("Segoe UI", 11.5f, FontStyle.Bold),
@@ -726,17 +727,17 @@ internal sealed class UpdateCompleteDialog : Form
             bool showDiff = !string.IsNullOrWhiteSpace(oldVersion) && !string.Equals(oldVersion, newVersion, StringComparison.OrdinalIgnoreCase);
             if (showDiff)
             {
-                AddSpan("PureSense has been updated from ", fReg, cReg);
+                AddSpan(AppStrings.UpdateCompleteFromPrefix, fReg, cReg);
                 AddSpan($"v{oldVersion}", fBold, cOld);
-                AddSpan(" to ", fReg, cReg);
+                AddSpan(AppStrings.UpdateCompleteToWord, fReg, cReg);
                 AddSpan($"v{newVersion}", fBold, cNew);
-                AddSpan(".\nYour controllers and settings are ready to go.", fReg, cReg);
+                AddSpan(AppStrings.UpdateCompleteTail, fReg, cReg);
             }
             else
             {
                 AddSpan("PureSense ", fReg, cReg);
                 AddSpan($"v{newVersion}", fBold, cNew);
-                AddSpan(" has been installed.\nYour controllers and settings are ready to go.", fReg, cReg);
+                AddSpan(AppStrings.UpdateCompleteInstalledMid, fReg, cReg);
             }
             msg.Select(0, 0);
         }

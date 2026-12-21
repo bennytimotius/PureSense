@@ -48,6 +48,9 @@ public sealed record BridgeProfile(
 	public byte[]? CustomRightTrigger { get; init; }
 	public byte[]? CustomLeftTrigger { get; init; }
 
+	// PS5-style indicator brightness cap for game-controlled lightbar and player LEDs (High = untouched 1:1).
+	public Kopru.Core.Lighting.LedBrightness IndicatorBrightness { get; init; } = Kopru.Core.Lighting.LedBrightness.High;
+
 	// Something the bridge puts on the triggers by itself (the fallback, a custom effect): written as soon as it connects.
 	public bool SetsTriggers => FallbackTrigger != null || CustomRightTrigger != null || CustomLeftTrigger != null;
 

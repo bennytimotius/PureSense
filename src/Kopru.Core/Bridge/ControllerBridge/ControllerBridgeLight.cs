@@ -113,6 +113,7 @@ public sealed partial class ControllerBridge
 				b[OutputBlock.Flag2] |= OutputBlock.LedBrightnessControl;
 				b[OutputBlock.LedBrightness] = light[OutputBlock.LedBrightness];
 			}
+			ApplyIndicatorBrightness(b, forceHighLedByte: true);
 			ClearOneShotLedCommands(b);
 			ApplyAppMuteLed(b);
 		});

@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/bennytimotius/PureSense/releases/latest">Download Installer (v1.2.4)</a> &bull;
+  <a href="https://github.com/bennytimotius/PureSense/releases/latest">Download Installer (v1.2.5)</a> &bull;
   <a href="#preview">Preview</a> &bull;
   <a href="#why-puresense">Why PureSense?</a> &bull;
   <a href="#features">Features</a> &bull;
@@ -55,7 +55,7 @@ PureSense runs silently in your Windows 11 system tray (~1.5 MB) and transparent
 | **Game-Native Adaptive Triggers** | ✅ 1:1 Native | ✅ Native | ⚠️ Few games | ⚠️ Manual presets/Mods |
 | **Speaker + 3.5mm Jack + Mic (Mute LED)** | ✅ Boosted + Fixes | ✅ Wired | ❌ USB only | ❌ USB only |
 | **Zero Emulation/No Input Hijacking** | ✅ Pure 1:1 | ✅ Pure 1:1 | ✅ Pure 1:1 | ❌ Hooks/Virtual pad |
-| **PS5-Style Auto Power Off &amp; Per-Slot Controls** | ✅ | N/A | ❌ | ⚠️ Varies |
+| **PS5-Style Controller Settings, Auto Power Off &amp; Per-Slot Controls** | ✅ | N/A | ❌ | ⚠️ Varies |
 | **Footprint, Setup &amp; Updates** | **~1.5 MB Tray App, Auto-Drivers, Silent Updates, Code 43 Watchdog** | Built-in | Built-in | Heavy Desktop GUI/Manual Setup |
 
 ## Features
@@ -72,7 +72,7 @@ PureSense runs silently in your Windows 11 system tray (~1.5 MB) and transparent
 
 ## Installation
 
-1. Download **PureSense-Setup-1.2.4.exe** from the [Releases](https://github.com/bennytimotius/PureSense/releases/latest) page.
+1. Download **PureSense-Setup-1.2.5.exe** from the [Releases](https://github.com/bennytimotius/PureSense/releases/latest) page.
 2. Run the installer. If **.NET 8 Desktop Runtime**, **usbip-win2**, or **HidHide** is missing, Setup automatically downloads and installs the latest official release via winget (with direct/GitHub Releases fallback) and prompts for a restart when needed.
 3. Turn on your DualSense over Bluetooth — PureSense bridges it automatically from the system tray.
 

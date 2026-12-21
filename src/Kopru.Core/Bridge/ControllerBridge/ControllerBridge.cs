@@ -285,6 +285,15 @@ public sealed partial class ControllerBridge : IDisposable
 	// Lets the game's light colour through; false keeps the user's light.
 	public bool LightFromGame { get; set; } = true;
 
+	private volatile Lighting.LedBrightness indicatorBrightness = Lighting.LedBrightness.High;
+
+	// PS5-style indicator brightness cap applied to game-controlled lightbar RGB and player LEDs.
+	public Lighting.LedBrightness IndicatorBrightness
+	{
+		get => indicatorBrightness;
+		set => indicatorBrightness = value;
+	}
+
 	// No game output for this long: the game's hold on the light ends and the user's light comes back (a game that keeps
 	// streaming its output keeps the light; one that writes again with the light bar takes it back at once).
 	public static readonly TimeSpan DefaultGameLightIdle = TimeSpan.FromSeconds(3);
@@ -359,6 +368,7 @@ public sealed partial class ControllerBridge : IDisposable
 		RumbleLevel = profile.RumbleLevel;
 		RumbleFeel = profile.Feel;
 		LightFromGame = profile.LightFromGame;
+		IndicatorBrightness = profile.IndicatorBrightness;
 		// The game's hold on the light survives a profile change (a strength slider, the mode switch): while the new
 		// profile lets the game's light through and the hold has not run out, its last light is shown again. A profile
 		// that keeps the user's light makes GameControlsLight false (the host then has the user's light sent).
@@ -370,6 +380,17 @@ public sealed partial class ControllerBridge : IDisposable
 		TriggerRumbleFeel = profile.PlayedTriggerRumble;
 		(byte[] right, byte[] left) = ControllerTriggers();
 		session.UpdateOutput(b => OutputBlock.SetTriggers(b, right, left));
+		if (NativeHardwareRumble && !session.IsWired && !session.HapticsMode)
+		{
+			(byte ml, byte mr) = Motors;
+			if (ml != 0 || mr != 0)
+			{
+				double scale = Math.Clamp(profile.RumbleLevel, 0, 2);
+				byte scaledL = scale <= 0 ? (byte)0 : (byte)Math.Clamp((int)Math.Round(ml * scale), 0, 255);
+				byte scaledR = scale <= 0 ? (byte)0 : (byte)Math.Clamp((int)Math.Round(mr * scale), 0, 255);
+				session.UpdateOutput(b => OutputBlock.SetRumble(b, scaledL, scaledR, improved: lastRumbleFlag2 != 0));
+			}
+		}
 		ResendGameOutput();
 	}
 
@@ -778,9 +799,10 @@ public sealed partial class ControllerBridge : IDisposable
         {
             session.HapticsMode = false;
         }
-        session.UpdateOutput(b =>
-        {
-            sent.CopyTo(b, 0);
+		session.UpdateOutput(b =>
+		{
+			sent.CopyTo(b, 0);
+			ApplyIndicatorBrightness(b, forceHighLedByte: false);
 			// The game's audio fields are for a wired pad; keep the speaker route while the speaker is on.
 			session.WriteSpeakerRoute(b);
 			// Read under the session's output lock: a mute LED change (BridgeHost.SyncMuteLed sets AppMuteLed, then writes
@@ -792,6 +814,7 @@ public sealed partial class ControllerBridge : IDisposable
 			if (ModOutput != null)
 			{
 				OverlayModLight(b);
+				ApplyIndicatorBrightness(b, forceHighLedByte: false);
 				ApplyAppMuteLed(b);
 			}
 		});
@@ -815,6 +838,34 @@ public sealed partial class ControllerBridge : IDisposable
 	// The whole block replaces the controller's output state: carry the app's mute LED (and its valid bit) in it, so
 	// neither the game's value nor a cleared bit ever reaches the controller, and never let the game's "release LEDs"
 	// through (it would hand the mute LED back to the controller's default). The value written, or NoAppMuteLed.
+	private void ApplyIndicatorBrightness(byte[] b, bool forceHighLedByte)
+	{
+		Lighting.LedBrightness level = indicatorBrightness;
+		if (level == Lighting.LedBrightness.High)
+		{
+			if (forceHighLedByte && (b[OutputBlock.Flag2] & OutputBlock.LedBrightnessControl) == 0)
+			{
+				b[OutputBlock.Flag2] |= OutputBlock.LedBrightnessControl;
+				b[OutputBlock.LedBrightness] = OutputBlock.LedBrightnessHigh;
+			}
+			return;
+		}
+		double scale = level == Lighting.LedBrightness.Medium ? 0.45 : 0.15;
+		if ((b[OutputBlock.Flag1] & OutputBlock.LightbarControl) != 0)
+		{
+			b[OutputBlock.Red] = ScaleLedChannel(b[OutputBlock.Red], scale);
+			b[OutputBlock.Red + 1] = ScaleLedChannel(b[OutputBlock.Red + 1], scale);
+			b[OutputBlock.Red + 2] = ScaleLedChannel(b[OutputBlock.Red + 2], scale);
+		}
+		b[OutputBlock.Flag2] |= OutputBlock.LedBrightnessControl;
+		b[OutputBlock.LedBrightness] = level == Lighting.LedBrightness.Medium
+			? OutputBlock.LedBrightnessMedium
+			: OutputBlock.LedBrightnessLow;
+	}
+
+	private static byte ScaleLedChannel(byte v, double scale) =>
+		v == 0 ? (byte)0 : (byte)Math.Clamp((int)Math.Round(v * scale), 1, 255);
+
 	private int ApplyAppMuteLed(byte[] b)
 	{
 		int muteLed = AppMuteLed;
@@ -1007,7 +1058,7 @@ public sealed partial class ControllerBridge : IDisposable
             {
                 LogPkt($"HAPTICS peak={peak} motors={Motors.Left}/{Motors.Right} hapMode={session.HapticsMode}");
             }
-            if (NativeHardwareRumble && !session.IsWired && !session.HapticsMode && Motors == (0, 0) && peak >= 2000)
+			if (NativeHardwareRumble && !session.IsWired && !session.HapticsMode && GameHapticsLevel > 0 && Motors == (0, 0) && peak >= 2000)
             {
                 session.HapticsMode = true;
                 ThreadPool.QueueUserWorkItem(_ => { try { session.UpdateOutput(_ => { }); } catch { } });
