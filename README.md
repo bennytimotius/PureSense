@@ -46,8 +46,6 @@
 
 ## Preview
 
-### English
-
 <table>
   <tr>
     <td align="center" width="50%">
@@ -57,21 +55,6 @@
     <td align="center" width="50%">
       <img src="docs/puresense-settings-en-126.png" alt="PureSense Controller Settings (English)" width="420" /><br/>
       <sub><strong>PS5-Style Controller Settings</strong></sub>
-    </td>
-  </tr>
-</table>
-
-### Bahasa Indonesia
-
-<table>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/puresense-tray-id-126.png" alt="PureSense Tray Menu (Bahasa Indonesia)" width="420" /><br/>
-      <sub><strong>Menu System Tray &amp; Per-Controller</strong></sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/puresense-settings-id-126.png" alt="PureSense Pengaturan Controller (Bahasa Indonesia)" width="420" /><br/>
-      <sub><strong>Pengaturan Controller ala PS5</strong></sub>
     </td>
   </tr>
 </table>
@@ -159,7 +142,7 @@ PureSense is free and open-source (GPL-3.0) and will stay that way. If it made w
 
 <p>
   <a href="https://github.com/bennytimotius/PureSense/releases/latest">Download Installer (v1.2.6)</a> &bull;
-  <a href="#preview">Preview</a> &bull;
+  <a href="#preview-bahasa-indonesia">Preview</a> &bull;
   <a href="#kenapa-puresense">Kenapa PureSense?</a> &bull;
   <a href="#fitur-utama">Fitur Utama</a> &bull;
   <a href="#cara-install">Cara Install</a> &bull;
@@ -169,6 +152,27 @@ PureSense is free and open-source (GPL-3.0) and will stay that way. If it made w
 
 **Aplikasi system tray super ringan (~1.5 MB) untuk Windows 11 biar DualSense/DualSense Edge wireless kamu jalan 1:1 layaknya colok kabel USB.**  
 HD Haptics asli, Adaptive Trigger bawaan game, Speaker stik, Jack Headphone 3.5mm, dan Mic aktif semua lewat Bluetooth &mdash; tanpa GUI berat.
+
+### Preview (Bahasa Indonesia)
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/puresense-tray-id-126.png" alt="PureSense Tray Menu (Bahasa Indonesia)" width="420" /><br/>
+      <sub><strong>Menu System Tray &amp; Per-Controller</strong></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/puresense-settings-id-126.png" alt="PureSense Pengaturan Controller (Bahasa Indonesia)" width="420" /><br/>
+      <sub><strong>Pengaturan Controller ala PS5</strong></sub>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <a href="https://www.reddit.com/r/Dualsense/comments/1yohnaq/got_my_dualsense_2_weeks_ago_fell_in_love_with/">
+    &#9654;&#65039; Tonton demo 2 DualSense wireless main Sackboy dengan speaker aktif (Reddit)
+  </a>
+</p>
 
 ### Kenapa PureSense?
 
