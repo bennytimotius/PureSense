@@ -46,7 +46,7 @@
       <sub><strong>Menu System Tray &amp; Per-Controller</strong></sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/puresense-settings-id.png" alt="PureSense Pengaturan Controller (Bahasa Indonesia)" width="420" /><br/>
+      <img src="docs/puresense-settings-id.png?v=2" alt="PureSense Pengaturan Controller (Bahasa Indonesia)" width="420" /><br/>
       <sub><strong>Pengaturan Controller Gaya PS5</strong></sub>
     </td>
   </tr>
