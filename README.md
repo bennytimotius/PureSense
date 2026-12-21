@@ -22,16 +22,41 @@
 
 ## Preview
 
-<p align="center">
-  <img src="docs/puresense-tray.png" alt="PureSense Windows 11 Tray Menu" width="560" />
-</p>
+### English
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/puresense-tray-en.png" alt="PureSense Tray Menu (English)" width="420" /><br/>
+      <sub><strong>System Tray &amp; Per-Controller Menu</strong></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/puresense-settings-en.png" alt="PureSense Controller Settings (English)" width="420" /><br/>
+      <sub><strong>PS5-Style Controller Settings</strong></sub>
+    </td>
+  </tr>
+</table>
+
+### Bahasa Indonesia
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/puresense-tray-id.png" alt="PureSense Tray Menu (Bahasa Indonesia)" width="420" /><br/>
+      <sub><strong>Menu System Tray &amp; Per-Controller</strong></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/puresense-settings-id.png" alt="PureSense Pengaturan Controller (Bahasa Indonesia)" width="420" /><br/>
+      <sub><strong>Pengaturan Controller Gaya PS5</strong></sub>
+    </td>
+  </tr>
+</table>
 
 <p align="center">
   <a href="https://www.reddit.com/r/Dualsense/comments/1yohnaq/got_my_dualsense_2_weeks_ago_fell_in_love_with/">
-    ▶️ Watch 2 wireless DualSense controllers running Sackboy with working speakers (Reddit demo)
+    &#9654;&#65039; Watch 2 wireless DualSense controllers running Sackboy with working speakers (Reddit demo)
   </a>
 </p>
-
 ## Why PureSense?
 
 ### The Problem
