@@ -114,6 +114,9 @@ internal static class AppStrings
     public static string CtrlSettingsTitleFor(string scope) => T($"Controller Settings - {scope}", $"Pengaturan Controller - {scope}");
     public static string ScopeGlobal => T("GLOBAL DEFAULTS", "DEFAULT GLOBAL");
     public static string ScopePerController => T("PER-CONTROLLER", "PER-CONTROLLER");
+    public static string TargetAllControllers => T("All Controllers (Global Defaults)", "Semua Controller (Default Global)");
+    public static string TargetNoControllers => T("No controllers connected", "Tidak ada controller terhubung");
+    public static string TargetCustomCount(int n) => T($"{n} custom", $"{n} custom");
     public static string CtrlSettingsSubPer => T(
         "Overrides global defaults for this controller only. Changes apply live.",
         "Khusus controller ini (tersimpan per ID). Perubahan langsung aktif.");
@@ -122,7 +125,7 @@ internal static class AppStrings
         "Default intensitas & LED semua controller. Perubahan langsung aktif.");
     public static string CtrlSettingsSubGlobalCustom(int n) => T(
         $"Default settings for controllers without custom overrides ({n} customized). Changes apply live.",
-        $"Default untuk controller tanpa pengaturan custom ({n} di-custom). Perubahan langsung aktif.");
+        $"Default controller tanpa custom ({n} di-custom). Perubahan langsung aktif.");
 
     public static string VibrationTitle => T("Vibration Intensity", "Intensitas Getaran");
     public static string VibrationSub => T("HD haptics and rumble", "Haptics HD dan rumble");

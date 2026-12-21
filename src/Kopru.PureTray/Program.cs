@@ -38,7 +38,7 @@ internal sealed record PureSettings(
 
 internal static class Program
 {
-    internal const string AppVersion = "1.2.5";
+    internal const string AppVersion = "1.2.6";
 
     [STAThread]
     private static void Main()
@@ -1279,55 +1279,118 @@ internal sealed class PureTrayContext : ApplicationContext
         activeSettingsDialog = null;
     }
 
+    private IReadOnlyList<ControllerTargetItem> GetControllerSettingsTargets()
+    {
+        var list = new List<ControllerTargetItem>();
+        foreach (SlotMenuGroup g in slotMenus)
+        {
+            if (string.IsNullOrEmpty(g.HardwareId)) continue;
+            string hwId = g.HardwareId;
+            int slotNum = g.SlotNumber;
+            string name = string.IsNullOrWhiteSpace(g.DefaultName) ? hwId : g.DefaultName;
+            if (controllerNames.TryGetValue(hwId, out string? custom) && !string.IsNullOrWhiteSpace(custom))
+            {
+                name = custom.Trim();
+            }
+            list.Add(new ControllerTargetItem(hwId, slotNum, $"P{slotNum}: {name}", true));
+        }
+        return list;
+    }
+
     private void OpenGlobalControllerSettingsDialog()
+    {
+        OpenControllerSettingsDialog(null);
+    }
+
+    private void OnSlotSettingsClicked(int index)
+    {
+        if (exiting || index < 0 || index >= slotMenus.Length) return;
+        SlotMenuGroup g = slotMenus[index];
+        if (string.IsNullOrEmpty(g.HardwareId)) return;
+        OpenControllerSettingsDialog(g.HardwareId);
+    }
+
+    private void OpenControllerSettingsDialog(string? initialHwId)
     {
         if (exiting) return;
         CloseActiveSettingsDialog();
         var dlg = new ControllerSettingsDialog(
-            scopeTitle: "Global Defaults",
-            isPerController: false,
+            initialHardwareId: initialHwId,
+            getTargets: GetControllerSettingsTargets,
             getGlobal: GetGlobalFeedback,
-            getOverride: null,
+            getOverride: hwId => feedbackOverrides.TryGetValue(hwId, out ControllerFeedbackOverride? ov) ? ov : null,
             getOverrideCount: CountFeedbackOverrides,
-            onVibrationChanged: level =>
+            onVibrationChanged: (target, level) =>
             {
-                IntensityLevel next = level ?? IntensityLevel.Strong;
-                settings = settings with { GlobalVibration = next };
-                PersistSettings();
-                WriteLog($"global vibration -> {next}");
-                ApplyFeedbackToAllHosts();
-                uiDirty = true;
-            },
-            onTriggerChanged: level =>
-            {
-                IntensityLevel next = level ?? IntensityLevel.Strong;
-                settings = settings with { GlobalTriggerEffect = next };
-                PersistSettings();
-                WriteLog($"global trigger effect -> {next}");
-                ApplyFeedbackToAllHosts();
-                uiDirty = true;
-            },
-            onBrightnessChanged: level =>
-            {
-                IndicatorBrightnessLevel next = level ?? IndicatorBrightnessLevel.Bright;
-                settings = settings with { GlobalBrightness = next };
-                PersistSettings();
-                WriteLog($"global indicator brightness -> {next}");
-                ApplyFeedbackToAllHosts();
-                uiDirty = true;
-            },
-            onResetAll: () =>
-            {
-                settings = settings with
+                if (target.IsGlobal)
                 {
-                    GlobalVibration = IntensityLevel.Strong,
-                    GlobalTriggerEffect = IntensityLevel.Strong,
-                    GlobalBrightness = IndicatorBrightnessLevel.Bright
-                };
-                PersistSettings();
-                WriteLog("global controller settings -> reset to PS5 defaults");
-                ApplyFeedbackToAllHosts();
-                uiDirty = true;
+                    IntensityLevel next = level ?? IntensityLevel.Strong;
+                    settings = settings with { GlobalVibration = next };
+                    PersistSettings();
+                    WriteLog($"global vibration -> {next}");
+                    ApplyFeedbackToAllHosts();
+                    uiDirty = true;
+                }
+                else
+                {
+                    UpdateControllerFeedbackOverride(target.HardwareId!, target.SlotNumber, cur => cur with { Vibration = level }, $"vibration -> {(level?.ToString() ?? "Global")}");
+                }
+            },
+            onTriggerChanged: (target, level) =>
+            {
+                if (target.IsGlobal)
+                {
+                    IntensityLevel next = level ?? IntensityLevel.Strong;
+                    settings = settings with { GlobalTriggerEffect = next };
+                    PersistSettings();
+                    WriteLog($"global trigger effect -> {next}");
+                    ApplyFeedbackToAllHosts();
+                    uiDirty = true;
+                }
+                else
+                {
+                    UpdateControllerFeedbackOverride(target.HardwareId!, target.SlotNumber, cur => cur with { TriggerEffect = level }, $"trigger effect -> {(level?.ToString() ?? "Global")}");
+                }
+            },
+            onBrightnessChanged: (target, level) =>
+            {
+                if (target.IsGlobal)
+                {
+                    IndicatorBrightnessLevel next = level ?? IndicatorBrightnessLevel.Bright;
+                    settings = settings with { GlobalBrightness = next };
+                    PersistSettings();
+                    WriteLog($"global indicator brightness -> {next}");
+                    ApplyFeedbackToAllHosts();
+                    uiDirty = true;
+                }
+                else
+                {
+                    UpdateControllerFeedbackOverride(target.HardwareId!, target.SlotNumber, cur => cur with { Brightness = level }, $"indicator brightness -> {(level?.ToString() ?? "Global")}");
+                }
+            },
+            onResetTarget: target =>
+            {
+                if (target.IsGlobal)
+                {
+                    settings = settings with
+                    {
+                        GlobalVibration = IntensityLevel.Strong,
+                        GlobalTriggerEffect = IntensityLevel.Strong,
+                        GlobalBrightness = IndicatorBrightnessLevel.Bright
+                    };
+                    PersistSettings();
+                    WriteLog("global controller settings -> reset to PS5 defaults");
+                    ApplyFeedbackToAllHosts();
+                    uiDirty = true;
+                }
+                else
+                {
+                    feedbackOverrides.Remove(target.HardwareId!);
+                    PersistSettings();
+                    WriteLog($"P{target.SlotNumber} ({target.HardwareId}): controller settings -> reset to global");
+                    _ = Task.Run(() => ApplyFeedbackForSlot(target.SlotNumber, target.HardwareId!));
+                    uiDirty = true;
+                }
             },
             onResetAllControllers: () =>
             {
@@ -1352,50 +1415,6 @@ internal sealed class PureTrayContext : ApplicationContext
         dlg.Show();
         dlg.Activate();
     }
-
-    private void OnSlotSettingsClicked(int index)
-    {
-        if (exiting || index < 0 || index >= slotMenus.Length) return;
-        SlotMenuGroup g = slotMenus[index];
-        if (string.IsNullOrEmpty(g.HardwareId)) return;
-
-        string hwId = g.HardwareId;
-        int slotNum = g.SlotNumber;
-        string title = $"P{slotNum}: {(string.IsNullOrWhiteSpace(g.DefaultName) ? hwId : g.DefaultName)}";
-        if (controllerNames.TryGetValue(hwId, out string? custom) && !string.IsNullOrWhiteSpace(custom))
-        {
-            title = $"P{slotNum}: {custom.Trim()}";
-        }
-
-        CloseActiveSettingsDialog();
-        var dlg = new ControllerSettingsDialog(
-            scopeTitle: title,
-            isPerController: true,
-            getGlobal: GetGlobalFeedback,
-            getOverride: () => feedbackOverrides.TryGetValue(hwId, out ControllerFeedbackOverride? ov) ? ov : null,
-            getOverrideCount: null,
-            onVibrationChanged: level => UpdateControllerFeedbackOverride(hwId, slotNum, cur => cur with { Vibration = level }, $"vibration -> {(level?.ToString() ?? "Global")}"),
-            onTriggerChanged: level => UpdateControllerFeedbackOverride(hwId, slotNum, cur => cur with { TriggerEffect = level }, $"trigger effect -> {(level?.ToString() ?? "Global")}"),
-            onBrightnessChanged: level => UpdateControllerFeedbackOverride(hwId, slotNum, cur => cur with { Brightness = level }, $"indicator brightness -> {(level?.ToString() ?? "Global")}"),
-            onResetAll: () =>
-            {
-                feedbackOverrides.Remove(hwId);
-                PersistSettings();
-                WriteLog($"P{slotNum} ({hwId}): controller settings -> reset to global");
-                _ = Task.Run(() => ApplyFeedbackForSlot(slotNum, hwId));
-                uiDirty = true;
-            },
-            onResetAllControllers: null);
-        activeSettingsDialog = dlg;
-        dlg.FormClosed += (_, _) =>
-        {
-            if (ReferenceEquals(activeSettingsDialog, dlg)) activeSettingsDialog = null;
-            dlg.Dispose();
-        };
-        dlg.Show();
-        dlg.Activate();
-    }
-
     private void UpdateControllerFeedbackOverride(
         string hwId,
         int slotNum,
