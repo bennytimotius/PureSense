@@ -103,12 +103,14 @@ internal sealed class ControllerSettingsDialog : Form
     private readonly Action<ControllerTargetItem, IndicatorBrightnessLevel?> onBrightnessChanged;
     private readonly Action<ControllerTargetItem> onResetTarget;
     private readonly Action onResetAllControllers;
+    private readonly Action<ControllerTargetItem> onIdentifyTarget;
 
     private ControllerTargetItem selectedTarget;
     private DateTime lastDropdownClosedUtc = DateTime.MinValue;
 
     private readonly Label scopeChip;
     private readonly TargetDropdownButton targetDropdown;
+    private readonly FlatActionButton identifyBtn;
     private readonly ContextMenuStrip targetMenu;
     private readonly Label infoLabel;
 
@@ -136,7 +138,8 @@ internal sealed class ControllerSettingsDialog : Form
         Action<ControllerTargetItem, IntensityLevel?> onTriggerChanged,
         Action<ControllerTargetItem, IndicatorBrightnessLevel?> onBrightnessChanged,
         Action<ControllerTargetItem> onResetTarget,
-        Action onResetAllControllers)
+        Action onResetAllControllers,
+        Action<ControllerTargetItem> onIdentifyTarget)
     {
         this.getTargets = getTargets;
         this.getGlobal = getGlobal;
@@ -147,6 +150,7 @@ internal sealed class ControllerSettingsDialog : Form
         this.onBrightnessChanged = onBrightnessChanged;
         this.onResetTarget = onResetTarget;
         this.onResetAllControllers = onResetAllControllers;
+        this.onIdentifyTarget = onIdentifyTarget;
 
         selectedTarget = ResolveInitialTarget(initialHardwareId);
 
@@ -187,6 +191,7 @@ internal sealed class ControllerSettingsDialog : Form
 
         targetMenu = new ContextMenuStrip
         {
+            AutoSize = false,
             ShowImageMargin = false,
             ShowCheckMargin = false,
             BackColor = Color.FromArgb(20, 27, 45),
@@ -209,9 +214,34 @@ internal sealed class ControllerSettingsDialog : Form
         targetDropdown.Click += (_, _) => ToggleTargetDropdown();
         Controls.Add(targetDropdown);
 
+        identifyBtn = new FlatActionButton
+        {
+            Text = AppStrings.BtnIdentify,
+            IsPrimary = true,
+            Size = new Size(108, 36),
+            Location = new Point(ClientSize.Width - 22 - 108, 48),
+            Visible = false
+        };
+        identifyBtn.Click += async (_, _) =>
+        {
+            if (selectedTarget.IsGlobal || !identifyBtn.Enabled) return;
+            identifyBtn.Enabled = false;
+            try
+            {
+                onIdentifyTarget(selectedTarget);
+                await System.Threading.Tasks.Task.Delay(450);
+            }
+            finally
+            {
+                if (!IsDisposed) identifyBtn.Enabled = true;
+            }
+        };
+        Controls.Add(identifyBtn);
+
         infoLabel = new Label
         {
             Text = AppStrings.CtrlSettingsSubGlobal,
+            UseMnemonic = false,
             Font = new Font("Segoe UI", 8.6f),
             ForeColor = TextSecondary,
             Size = new Size(ClientSize.Width - 44, 22),
@@ -360,6 +390,25 @@ internal sealed class ControllerSettingsDialog : Form
             return;
         }
 
+        IReadOnlyList<ControllerTargetItem> targets = getTargets();
+        if (!selectedTarget.IsGlobal)
+        {
+            bool stillConnected = false;
+            foreach (ControllerTargetItem t in targets)
+            {
+                if (string.Equals(t.HardwareId, selectedTarget.HardwareId, StringComparison.OrdinalIgnoreCase))
+                {
+                    stillConnected = true;
+                    break;
+                }
+            }
+            if (!stillConnected)
+            {
+                selectedTarget = MakeGlobalTarget();
+                RefreshState();
+            }
+        }
+
         targetMenu.Items.Clear();
         int itemWidth = targetDropdown.Width - 10;
 
@@ -368,19 +417,25 @@ internal sealed class ControllerSettingsDialog : Form
         string globalBadge = customCount > 0 ? AppStrings.TargetCustomCount(customCount) : string.Empty;
         targetMenu.Items.Add(CreateTargetMenuItem(globalTarget, globalBadge, selectedTarget.IsGlobal, itemWidth));
 
-        IReadOnlyList<ControllerTargetItem> targets = getTargets();
-        targetMenu.Items.Add(new ToolStripSeparator());
+        var sep = new ToolStripSeparator
+        {
+            AutoSize = false,
+            Size = new Size(itemWidth, 7)
+        };
+        targetMenu.Items.Add(sep);
 
+        int rowCount = 1;
         if (targets.Count == 0)
         {
             var emptyItem = new ToolStripMenuItem(AppStrings.TargetNoControllers)
             {
                 Enabled = false,
                 AutoSize = false,
-                Size = new Size(itemWidth, 30),
+                Size = new Size(itemWidth, 32),
                 ForeColor = TextSecondary
             };
             targetMenu.Items.Add(emptyItem);
+            rowCount++;
         }
         else
         {
@@ -391,13 +446,16 @@ internal sealed class ControllerSettingsDialog : Form
                 bool hasOv = !string.IsNullOrEmpty(t.HardwareId) && (getOverride(t.HardwareId!)?.HasAnyOverride ?? false);
                 string badge = hasOv ? AppStrings.BadgeCustom : string.Empty;
                 targetMenu.Items.Add(CreateTargetMenuItem(t, badge, isSel, itemWidth));
+                rowCount++;
             }
         }
+
+        int totalHeight = 10 + (rowCount * 32) + 7;
+        targetMenu.Size = new Size(targetDropdown.Width, totalHeight);
 
         targetDropdown.IsOpen = true;
         targetMenu.Show(targetDropdown, new Point(0, targetDropdown.Height + 3));
     }
-
     private ToolStripMenuItem CreateTargetMenuItem(ControllerTargetItem item, string rightBadge, bool isSelected, int width)
     {
         var mi = new ToolStripMenuItem(item.DisplayName)
@@ -555,6 +613,8 @@ internal sealed class ControllerSettingsDialog : Form
 
         scopeChip.Text = isPerController ? AppStrings.ScopePerController : AppStrings.ScopeGlobal;
 
+        identifyBtn.Visible = isPerController;
+        targetDropdown.Width = isPerController ? (ClientSize.Width - 44 - 116) : (ClientSize.Width - 44);
         targetDropdown.TargetText = isPerController ? selectedTarget.DisplayName : AppStrings.TargetAllControllers;
         targetDropdown.IsGlobalTarget = !isPerController;
         if (isPerController)

@@ -117,6 +117,8 @@ internal static class AppStrings
     public static string TargetAllControllers => T("All Controllers (Global Defaults)", "Semua Controller (Default Global)");
     public static string TargetNoControllers => T("No controllers connected", "Tidak ada controller terhubung");
     public static string TargetCustomCount(int n) => T($"{n} custom", $"{n} custom");
+    public static string IdentifyController => T("Identify Controller \uD83D\uDD0A", "Cek Controller \uD83D\uDD0A");
+    public static string BtnIdentify => T("Identify \uD83D\uDD0A", "Cek Suara \uD83D\uDD0A");
     public static string CtrlSettingsSubPer => T(
         "Overrides global defaults for this controller only. Changes apply live.",
         "Khusus controller ini (tersimpan per ID). Perubahan langsung aktif.");

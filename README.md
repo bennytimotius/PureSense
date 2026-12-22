@@ -34,7 +34,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/bennytimotius/PureSense/releases/latest">Download Installer (v1.2.6)</a> &bull;
+  <a href="https://github.com/bennytimotius/PureSense/releases/latest">Download Installer (v1.2.7)</a> &bull;
   <a href="#preview">Preview</a> &bull;
   <a href="#why-puresense">Why PureSense?</a> &bull;
   <a href="#features">Features</a> &bull;
@@ -98,7 +98,7 @@ PureSense runs silently in your Windows 11 system tray (~1.5 MB) and transparent
 - **PS5-Style Controller Settings (Global &amp; Per-Controller):** Adjust **Vibration Intensity** (`Strong/Medium/Weak/Off`), **Trigger Effect Intensity** (`Strong/Medium/Weak/Off`), and **Indicator Brightness** (`Bright/Medium/Dim`) live &mdash; with an in-dialog target dropdown to switch instantly between **All Controllers (Global Defaults)** and individual connected controllers (`P1`-`P4`, saved by Hardware ID).
 - **Enhanced Controller Audio:** Boosted built-in controller speaker with untouched 3.5mm headphone jack output, Catmull-Rom cubic resampling, and Opus headroom/buffer fixes to prevent pops, static, and cut-off endings.
 - **Bluetooth Microphone &amp; Authentic PS5 Mute LED:** Orange LED on = muted, off = live; remembers mute state per controller, guards against shared Steam/game BT handles, and flushes mic-off cleanly on exit.
-- **Per-Controller Controls:** Hover any connected controller (`P1`-`P4`) in the tray menu to **Pause/Resume** just that controller (unhiding only that pad in HidHide), **Rename** it permanently by Hardware ID, open its **Controller Settings**, toggle its **Speaker** and **Microphone** individually, or **Turn Off Controller** over Bluetooth (plus a quick **Turn Off All Controllers** tray action).
+- **Per-Controller Controls:** Hover any connected controller (`P1`-`P4`) in the tray menu to **Pause/Resume** just that controller (unhiding only that pad in HidHide), **Rename** it permanently by Hardware ID, open its **Controller Settings**, ping it with **Identify Controller** (speaker chime + haptic tap), toggle its **Speaker** and **Microphone** individually, or **Turn Off Controller** over Bluetooth (plus a quick **Turn Off All Controllers** tray action).
 - **PS5-Style Auto Power Off:** Automatically powers off idle Bluetooth DualSense controllers individually using PS5 presets (**Don't Turn Off**, **After 10, 30, or 60 Minutes**) or a **Custom** idle timer (1-240 min).
 - **Bilingual UI (English/Bahasa Indonesia):** Switch between **English** and **Bahasa Indonesia** live from the system tray menu.
 - **Automatic &amp; One-Click Virtual USB Recovery:** Built-in Code 43 watchdog silently detects and recovers wedged virtual USB ports automatically, and notifies you if the one-click **Reset Virtual USB** tray action is needed.
@@ -107,7 +107,7 @@ PureSense runs silently in your Windows 11 system tray (~1.5 MB) and transparent
 
 ## Installation
 
-1. Download **PureSense-Setup-1.2.6.exe** from the [Releases](https://github.com/bennytimotius/PureSense/releases/latest) page.
+1. Download **PureSense-Setup-1.2.7.exe** from the [Releases](https://github.com/bennytimotius/PureSense/releases/latest) page.
 2. Run the installer. If **.NET 8 Desktop Runtime**, **usbip-win2**, or **HidHide** is missing, Setup automatically downloads and installs the latest official release via winget (with direct/GitHub Releases fallback) and prompts for a restart when needed.
 3. Turn on your DualSense over Bluetooth &mdash; PureSense bridges it automatically from the system tray.
 
@@ -141,7 +141,7 @@ PureSense is free and open-source (GPL-3.0) and will stay that way. If it made w
 ## Bahasa Indonesia
 
 <p>
-  <a href="https://github.com/bennytimotius/PureSense/releases/latest">Download Installer (v1.2.6)</a> &bull;
+  <a href="https://github.com/bennytimotius/PureSense/releases/latest">Download Installer (v1.2.7)</a> &bull;
   <a href="#preview-bahasa-indonesia">Preview</a> &bull;
   <a href="#kenapa-puresense">Kenapa PureSense?</a> &bull;
   <a href="#fitur-utama">Fitur Utama</a> &bull;
@@ -207,7 +207,7 @@ PureSense jalan di system tray Windows 11 (~1.5 MB) dan bikin Windows serta game
 - **Pengaturan Controller ala PS5 (Global &amp; Per-Controller):** Atur **Intensitas Getaran** (`Kuat/Sedang/Lemah/Off`), **Intensitas Efek Trigger** (`Kuat/Sedang/Lemah/Off`), dan **Kecerahan Indikator** (`Terang/Sedang/Redup`) secara live. Ada dropdown langsung di dalam jendela buat pindah cepat antara **Semua Controller (Default Global)** atau stik tertentu (`P1`-`P4`, tersimpan per Hardware ID).
 - **Audio Speaker &amp; 3.5mm Lebih Mantap:** Suara speaker bawaan stik dibikin lebih kencang tanpa ngubah output jack headphone 3.5mm, plus resampling Catmull-Rom dan perbaikan buffer/headroom Opus biar suara nggak pop, kresek, atau kepotong di akhir.
 - **Mic Bluetooth &amp; LED Mute Asli PS5:** LED oranye nyala = mute, mati = aktif; status mute diingat per stik, aman dari bentrok handle Bluetooth Steam/game, dan mic otomatis dimatikan bersih saat keluar.
-- **Kontrol Tiap Controller (P1-P4):** Hover slot `P1`-`P4` di menu tray buat **Pause/Resume** stik tertentu saja, **Ganti Nama** permanen per stik (berdasarkan Hardware ID), buka **Pengaturan Controller**, nyalain/matiin **Speaker** atau **Mikrofon** masing-masing, atau **Matikan Controller** langsung lewat Bluetooth (plus tombol cepat **Matikan Semua Controller**).
+- **Kontrol Tiap Controller (P1-P4):** Hover slot `P1`-`P4` di menu tray buat **Pause/Resume** stik tertentu saja, **Ganti Nama** permanen per stik (berdasarkan Hardware ID), buka **Pengaturan Controller**, bunyikan **Cek Controller** (suara speaker + getar lembut), nyalain/matiin **Speaker** atau **Mikrofon** masing-masing, atau **Matikan Controller** langsung lewat Bluetooth (plus tombol cepat **Matikan Semua Controller**).
 - **Auto Power Off ala PS5:** Otomatis matiin DualSense Bluetooth yang idle per stik pakai preset PS5 (**Jangan Matikan**, **Setelah 10, 30, atau 60 Menit**) atau timer **Custom** (1-240 menit).
 - **Bahasa Indonesia &amp; English:** Ganti bahasa langsung dari menu tray kapan saja tanpa perlu restart.
 - **Auto-Recovery Virtual USB:** Ada watchdog bawaan buat otomatis deteksi dan benerin error Code 43 kalau port USB virtual nyangkut, plus tombol satu klik **Reset Virtual USB** di tray kalau dibutuhkan.
@@ -216,7 +216,7 @@ PureSense jalan di system tray Windows 11 (~1.5 MB) dan bikin Windows serta game
 
 ### Cara Install
 
-1. Download **PureSense-Setup-1.2.6.exe** dari halaman [Releases](https://github.com/bennytimotius/PureSense/releases/latest).
+1. Download **PureSense-Setup-1.2.7.exe** dari halaman [Releases](https://github.com/bennytimotius/PureSense/releases/latest).
 2. Jalankan installer. Kalau **.NET 8 Desktop Runtime**, **usbip-win2**, atau **HidHide** belum terpasang, installer otomatis download &amp; install versi resmi terbaru lewat winget (dengan fallback langsung/GitHub Releases) dan minta restart kalau perlu.
 3. Nyalakan DualSense lewat Bluetooth &mdash; PureSense langsung aktif otomatis dari system tray.
 

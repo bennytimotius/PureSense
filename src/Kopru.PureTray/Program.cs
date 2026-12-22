@@ -38,7 +38,7 @@ internal sealed record PureSettings(
 
 internal static class Program
 {
-    internal const string AppVersion = "1.2.6";
+    internal const string AppVersion = "1.2.7";
 
     [STAThread]
     private static void Main()
@@ -63,6 +63,7 @@ internal sealed class SlotMenuGroup
     public required ToolStripMenuItem PauseItem { get; init; }
     public required ToolStripMenuItem RenameItem { get; init; }
     public required ToolStripMenuItem SettingsItem { get; init; }
+    public required ToolStripMenuItem IdentifyItem { get; init; }
     public required ToolStripMenuItem SpeakerItem { get; init; }
     public required ToolStripMenuItem MicItem { get; init; }
     public required ToolStripMenuItem PowerOffItem { get; init; }
@@ -245,6 +246,7 @@ internal sealed class PureTrayContext : ApplicationContext
             var renameSlotItem = MakeItem("Rename Controller...", (_, _) => OnSlotRenameClicked(idx));
             var settingsSlotItem = MakeItem("Controller Settings...", (_, _) => OnSlotSettingsClicked(idx));
             settingsSlotItem.Tag = "controller_settings";
+            var identifySlotItem = MakeItem(AppStrings.IdentifyController, (_, _) => OnSlotIdentifyClicked(idx));
             var slotSpeakerItem = MakeItem("Speaker", (_, _) => OnSlotSpeakerClicked(idx));
             var slotMicItem = MakeItem("Microphone", (_, _) => OnSlotMicClicked(idx));
             int powerOffMenuIdx = i;
@@ -256,6 +258,7 @@ internal sealed class PureTrayContext : ApplicationContext
             root.DropDownItems.Add(pauseSlotItem);
             root.DropDownItems.Add(renameSlotItem);
             root.DropDownItems.Add(settingsSlotItem);
+            root.DropDownItems.Add(identifySlotItem);
             root.DropDownItems.Add(new ToolStripSeparator());
             root.DropDownItems.Add(slotSpeakerItem);
             root.DropDownItems.Add(slotMicItem);
@@ -269,6 +272,7 @@ internal sealed class PureTrayContext : ApplicationContext
                 PauseItem = pauseSlotItem,
                 RenameItem = renameSlotItem,
                 SettingsItem = settingsSlotItem,
+                IdentifyItem = identifySlotItem,
                 SpeakerItem = slotSpeakerItem,
                 MicItem = slotMicItem,
                 PowerOffItem = powerOffSlotItem
@@ -1284,7 +1288,7 @@ internal sealed class PureTrayContext : ApplicationContext
         var list = new List<ControllerTargetItem>();
         foreach (SlotMenuGroup g in slotMenus)
         {
-            if (string.IsNullOrEmpty(g.HardwareId)) continue;
+            if (!g.Root.Available || string.IsNullOrEmpty(g.HardwareId)) continue;
             string hwId = g.HardwareId;
             int slotNum = g.SlotNumber;
             string name = string.IsNullOrWhiteSpace(g.DefaultName) ? hwId : g.DefaultName;
@@ -1300,6 +1304,34 @@ internal sealed class PureTrayContext : ApplicationContext
     private void OpenGlobalControllerSettingsDialog()
     {
         OpenControllerSettingsDialog(null);
+    }
+
+    private void OnSlotIdentifyClicked(int index)
+    {
+        if (exiting || index < 0 || index >= slotMenus.Length) return;
+        SlotMenuGroup g = slotMenus[index];
+        if (!g.Root.Available || string.IsNullOrEmpty(g.HardwareId)) return;
+        IdentifyControllerSlot(g.SlotNumber, g.HardwareId);
+    }
+
+    private void IdentifyControllerSlot(int slotNum, string? hwId)
+    {
+        if (exiting || slotNum < 1 || slotNum > BridgeManager.MaxControllers) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                BridgeHost host = manager.Host(slotNum);
+                if (host.State != BridgeState.Running) return;
+                WriteLog($"P{slotNum} ({hwId ?? "-"}): identify chime");
+                bool ok = await host.IdentifyControllerAsync().ConfigureAwait(false);
+                WriteLog($"P{slotNum}: identify chime -> {(ok ? "played" : "no active session")}");
+            }
+            catch (Exception ex)
+            {
+                WriteLog($"P{slotNum}: identify failed ({ex.Message})");
+            }
+        });
     }
 
     private void OnSlotSettingsClicked(int index)
@@ -1405,6 +1437,13 @@ internal sealed class PureTrayContext : ApplicationContext
                 WriteLog("all controllers + global settings -> reset to PS5 defaults");
                 ApplyFeedbackToAllHosts();
                 uiDirty = true;
+            },
+            onIdentifyTarget: target =>
+            {
+                if (!target.IsGlobal)
+                {
+                    IdentifyControllerSlot(target.SlotNumber, target.HardwareId);
+                }
             });
         activeSettingsDialog = dlg;
         dlg.FormClosed += (_, _) =>
@@ -1612,6 +1651,8 @@ internal sealed class PureTrayContext : ApplicationContext
             g.PauseItem.Enabled = !paused && !resettingUsb;
             g.PauseItem.Text = paused ? AppStrings.GlobalPauseActive : (slotPaused ? AppStrings.ResumeController : AppStrings.PauseController);
             g.SettingsItem.Text = HasFeedbackOverride(hwId) ? AppStrings.ControllerSettingsCustomMenu : AppStrings.ControllerSettingsMenu;
+            g.IdentifyItem.Text = AppStrings.IdentifyController;
+            g.IdentifyItem.Enabled = !paused && !resettingUsb;
 
             bool effSpeaker = GetEffectiveSpeaker(hwId);
             g.SpeakerItem.Enabled = settings.SpeakerEnabled;

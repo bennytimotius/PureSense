@@ -108,6 +108,90 @@ public sealed partial class BridgeHost
 			}
 		}, cancel);
 
+	// Plays a crisp 2-note chime on the controller's built-in speaker (when speaker is active) plus a gentle
+	// synced double haptic tap so the user can hear and feel which controller corresponds to this slot.
+	public Task<bool> IdentifyControllerAsync(CancellationToken cancel = default) =>
+		WithSessionAsync(async (session, _) =>
+		{
+			Kopru.Core.Audio.SpeakerAudioSender? sender = session.Speaker;
+			const int sr = Kopru.Core.Audio.SpeakerAudioSender.InputRate;
+			const int chunkFrames = Kopru.Core.Audio.SpeakerAudioSender.FrameSamples;
+			const int frameBytes = Kopru.Core.Audio.SpeakerAudioSender.InputChannels * 2;
+			byte[] chunk = new byte[chunkFrames * frameBytes];
+
+			const int note1End = sr * 115 / 1000;
+			const int gapEnd = sr * 165 / 1000;
+			const int note2End = sr * 355 / 1000;
+			const int totalFrames = sr * 400 / 1000;
+
+			const int hRate = BluetoothReports.HapticsSampleRate;
+			const int hNote1End = hRate * 95 / 1000;
+			const int hGapEnd = hRate * 165 / 1000;
+			const int hNote2End = hRate * 275 / 1000;
+			const int hTotal = hRate * 310 / 1000;
+			double hPhase = 0;
+
+			int sampleIdx = 0;
+			int hIdx = 0;
+			var clock = System.Diagnostics.Stopwatch.StartNew();
+
+			while ((sampleIdx < totalFrames || hIdx < hTotal) && !cancel.IsCancellationRequested)
+			{
+				double leadSec = clock.Elapsed.TotalSeconds + 0.065;
+				int targetSamples = Math.Min(totalFrames, (int)(leadSec * sr));
+
+				while (sampleIdx < targetSamples)
+				{
+					int n = Math.Min(chunkFrames, totalFrames - sampleIdx);
+					if (sender != null)
+					{
+						Array.Clear(chunk, 0, n * frameBytes);
+						for (int i = 0; i < n; i++)
+						{
+							int t = sampleIdx + i;
+							double val = 0;
+							if (t < note1End)
+							{
+								double localSec = t / (double)sr;
+								double durSec = note1End / (double)sr;
+								double env = Math.Min(1.0, localSec / 0.008) * Math.Exp(-localSec * 14.0) * Math.Min(1.0, (durSec - localSec) / 0.012);
+								val = (Math.Sin(2 * Math.PI * 1046.5 * localSec) * 0.80 + Math.Sin(2 * Math.PI * 2093.0 * localSec) * 0.20) * env;
+							}
+							else if (t >= gapEnd && t < note2End)
+							{
+								double localSec = (t - gapEnd) / (double)sr;
+								double durSec = (note2End - gapEnd) / (double)sr;
+								double env = Math.Min(1.0, localSec / 0.008) * Math.Exp(-localSec * 9.5) * Math.Min(1.0, (durSec - localSec) / 0.020);
+								val = (Math.Sin(2 * Math.PI * 1568.0 * localSec) * 0.80 + Math.Sin(2 * Math.PI * 3136.0 * localSec) * 0.20) * env;
+							}
+							short pcm = (short)Math.Clamp(Math.Round(val * 14500.0), short.MinValue, short.MaxValue);
+							int off = i * frameBytes;
+							System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(chunk.AsSpan(off, 2), pcm);
+							System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(chunk.AsSpan(off + 2, 2), pcm);
+						}
+						session.PushSpeakerAudio(chunk.AsSpan(0, n * frameBytes));
+					}
+					sampleIdx += n;
+				}
+
+				int targetH = Math.Min(hTotal, (int)((clock.Elapsed.TotalSeconds + 0.045) * hRate));
+				while (hIdx < targetH)
+				{
+					sbyte tap = 0;
+					if (hIdx < hNote1End || (hIdx >= hGapEnd && hIdx < hNote2End))
+					{
+						tap = (sbyte)Math.Round(TestAmplitude * 0.42 * Math.Sin(hPhase));
+						hPhase = (hPhase + 2 * Math.PI * 165.0 / hRate) % (2 * Math.PI);
+					}
+					session.Haptics.Push(tap, tap);
+					hIdx++;
+				}
+
+				session.WakeHaptics();
+				await Task.Delay(10, CancellationToken.None).ConfigureAwait(false);
+			}
+		}, cancel);
+
 	// Sets the effect on both triggers for the duration, then gives them back to the game (or turns them off).
 	public Task<bool> TestTriggersAsync(byte[] effect, TimeSpan duration, CancellationToken cancel = default) =>
 		TestTriggersAsync(effect, effect, duration, cancel);
