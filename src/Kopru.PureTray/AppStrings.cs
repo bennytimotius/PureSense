@@ -119,6 +119,15 @@ internal static class AppStrings
     public static string TargetCustomCount(int n) => T($"{n} custom", $"{n} custom");
     public static string IdentifyController => T("Identify Controller \uD83D\uDD0A", "Cek Controller \uD83D\uDD0A");
     public static string BtnIdentify => T("Identify \uD83D\uDD0A", "Cek Suara \uD83D\uDD0A");
+    public static string LowBatteryAlertsMenu => T("Low Battery Alerts", "Notif Baterai Lemah");
+    public static string LowBatteryTitle => T("Low Battery", "Baterai Lemah");
+    public static string LowBatteryBody(string label, int pct) => T(
+        $"{label} battery is low ({pct}%). Connect a USB cable to charge.",
+        $"Baterai {label} lemah ({pct}%). Colok kabel USB buat ngecas.");
+    public static string CriticalBatteryTitle => T("Critical Battery", "Baterai Hampir Habis");
+    public static string CriticalBatteryBody(string label, int pct) => T(
+        $"{label} battery is very low ({pct}%) and may turn off soon.",
+        $"Baterai {label} tinggal {pct}% dan bisa mati sebentar lagi.");
     public static string CtrlSettingsSubPer => T(
         "Overrides global defaults for this controller only. Changes apply live.",
         "Khusus controller ini (tersimpan per ID). Perubahan langsung aktif.");

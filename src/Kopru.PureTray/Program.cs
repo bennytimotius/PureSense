@@ -34,6 +34,7 @@ internal sealed record PureSettings(
     public IndicatorBrightnessLevel GlobalBrightness { get; init; } = IndicatorBrightnessLevel.Bright;
     public Dictionary<string, ControllerFeedbackOverride>? ControllerFeedbackOverrides { get; init; }
     public string Language { get; init; } = "en";
+    public bool LowBatteryAlerts { get; init; } = true;
 }
 
 internal static class Program
@@ -101,6 +102,8 @@ internal sealed class PureTrayContext : ApplicationContext
     private readonly System.Collections.Generic.Dictionary<int, ToolStripMenuItem> autoPowerPresetItems = new();
     private ToolStripMenuItem autoPowerCustomItem = null!;
     private ToolStripMenuItem controllerSettingsItem = null!;
+    private ToolStripMenuItem lowBatteryItem = null!;
+    private readonly Dictionary<string, int> batteryAlertStage = new(StringComparer.OrdinalIgnoreCase);
     private ToolStripMenuItem languageItem = null!;
     private ToolStripMenuItem langEnItem = null!;
     private ToolStripMenuItem langIdItem = null!;
@@ -313,6 +316,8 @@ internal sealed class PureTrayContext : ApplicationContext
         autoPowerOffItem.DropDownItems.Add(new ToolStripSeparator());
         autoPowerCustomItem = MakeItem("Custom...", (_, _) => OpenCustomAutoPowerOffDialog());
         autoPowerOffItem.DropDownItems.Add(autoPowerCustomItem);
+        lowBatteryItem = MakeItem(AppStrings.LowBatteryAlertsMenu, (_, _) => ToggleLowBatteryAlerts());
+        lowBatteryItem.Checked = settings.LowBatteryAlerts;
         controllerSettingsItem = MakeItem("Controller Settings...", (_, _) => OpenGlobalControllerSettingsDialog());
         controllerSettingsItem.Tag = "controller_settings";
         languageItem = MakeItem(AppStrings.LanguageMenu, null);
@@ -357,6 +362,7 @@ internal sealed class PureTrayContext : ApplicationContext
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(speakerItem);
         menu.Items.Add(micItem);
+        menu.Items.Add(lowBatteryItem);
         menu.Items.Add(autoPowerOffItem);
         menu.Items.Add(controllerSettingsItem);
         menu.Items.Add(new ToolStripSeparator());
@@ -1223,6 +1229,7 @@ internal sealed class PureTrayContext : ApplicationContext
         if (turnOffAllItem != null) turnOffAllItem.Text = AppStrings.TurnOffAll;
         if (speakerItem != null) speakerItem.Text = AppStrings.ControllerSpeaker;
         if (micItem != null) micItem.Text = AppStrings.ControllerMicrophone;
+        if (lowBatteryItem != null) lowBatteryItem.Text = AppStrings.LowBatteryAlertsMenu;
         if (controllerSettingsItem != null) controllerSettingsItem.Text = AppStrings.ControllerSettingsMenu;
         if (startupItem != null) startupItem.Text = AppStrings.StartWithWindows;
         if (resetUsbItem != null) resetUsbItem.Text = AppStrings.ResetVirtualUsb;
@@ -1637,6 +1644,10 @@ internal sealed class PureTrayContext : ApplicationContext
                 _ => AppStrings.StateStopped
             });
             string batText = paused || resettingUsb || slotPaused ? string.Empty : FormatBattery(st.Battery);
+            if (!paused && !resettingUsb && !slotPaused && st.State == BridgeState.Running)
+            {
+                CheckLowBatteryAlert(c.Slot, hwId, displayName, st.Battery);
+            }
 
             SlotMenuGroup g = slotMenus[i];
             g.InstanceId = c.Id;
@@ -1718,6 +1729,52 @@ internal sealed class PureTrayContext : ApplicationContext
             pauseItem.Text = AppStrings.PauseAll;
             trayIcon.Icon = iconWaiting;
             trayIcon.Text = TruncateTooltip($"{ver} - {AppStrings.TooltipWaiting}");
+        }
+    }
+
+    private void ToggleLowBatteryAlerts()
+    {
+        bool next = !settings.LowBatteryAlerts;
+        settings = settings with { LowBatteryAlerts = next };
+        lowBatteryItem.Checked = next;
+        if (next) batteryAlertStage.Clear();
+        PersistSettings();
+        WriteLog($"low battery alerts -> {next}");
+    }
+
+    private void CheckLowBatteryAlert(int slot, string hwId, string displayName, BatteryStatus? battery)
+    {
+        if (!settings.LowBatteryAlerts || exiting) return;
+        if (battery is not { LevelKnown: true } b) return;
+
+        if (b.State == ChargeState.Charging)
+        {
+            if (b.Percent >= 25) batteryAlertStage.Remove(hwId);
+            return;
+        }
+
+        if (b.Percent >= 25)
+        {
+            batteryAlertStage.Remove(hwId);
+            return;
+        }
+
+        batteryAlertStage.TryGetValue(hwId, out int prevStage);
+        if (b.Percent >= 15 && prevStage == 2)
+        {
+            batteryAlertStage[hwId] = 1;
+            return;
+        }
+
+        int stage = b.Percent <= 10 ? 2 : (b.Percent <= 20 ? 1 : 0);
+        if (stage > prevStage)
+        {
+            batteryAlertStage[hwId] = stage;
+            string label = $"P{slot}: {displayName}";
+            string title = stage == 2 ? AppStrings.CriticalBatteryTitle : AppStrings.LowBatteryTitle;
+            string body = stage == 2 ? AppStrings.CriticalBatteryBody(label, b.Percent) : AppStrings.LowBatteryBody(label, b.Percent);
+            WriteLog($"P{slot} ({hwId}): low battery alert ({b.Percent}%, stage {stage})");
+            try { trayIcon.ShowBalloonTip(5000, title, body, ToolTipIcon.Warning); } catch { }
         }
     }
 
