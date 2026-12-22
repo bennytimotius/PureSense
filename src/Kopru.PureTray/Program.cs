@@ -40,7 +40,7 @@ internal sealed record PureSettings(
 
 internal static class Program
 {
-    internal const string AppVersion = "1.2.8";
+    internal const string AppVersion = "1.2.8.1";
 
     [STAThread]
     private static void Main()

@@ -1429,7 +1429,7 @@ internal sealed class ControllerSettingsDialog : Form
         {
             float s = DeviceDpi >= 96 ? DeviceDpi / 96f : 1f;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            e.Graphics.Clear(Parent?.BackColor ?? BgColor);
+            e.Graphics.Clear(Parent is CardPanel ? CardBgColor : (Parent?.BackColor ?? BgColor));
 
             var rect = new Rectangle(0, 0, Width - 1, Height - 1);
             Color fill;
