@@ -219,4 +219,7 @@ internal static class AppStrings
     public static string UpdateCompleteInstalledMid => T(
         " has been installed.\nYour controllers and settings are ready to go.",
         " telah terpasang.\nController dan pengaturan Anda siap digunakan.");
+
+    public static string SpeakerVolTitle => T("Controller Speaker Volume", "Volume Speaker Controller");
+    public static string SpeakerVolSub => T("Adjust built-in speaker loudness (plays preview chime)", "Atur volume speaker bawaan controller (langsung bunyi preview)");
 }

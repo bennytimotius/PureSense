@@ -32,6 +32,7 @@ internal sealed record PureSettings(
     public IntensityLevel GlobalVibration { get; init; } = IntensityLevel.Strong;
     public IntensityLevel GlobalTriggerEffect { get; init; } = IntensityLevel.Strong;
     public IndicatorBrightnessLevel GlobalBrightness { get; init; } = IndicatorBrightnessLevel.Bright;
+    public int GlobalSpeakerVolume { get; init; } = 100;
     public Dictionary<string, ControllerFeedbackOverride>? ControllerFeedbackOverrides { get; init; }
     public string Language { get; init; } = "en";
     public bool LowBatteryAlerts { get; init; } = true;
@@ -39,7 +40,7 @@ internal sealed record PureSettings(
 
 internal static class Program
 {
-    internal const string AppVersion = "1.2.7";
+    internal const string AppVersion = "1.2.8";
 
     [STAThread]
     private static void Main()
@@ -138,6 +139,7 @@ internal sealed class PureTrayContext : ApplicationContext
     private Dictionary<string, bool> micMutedByHwId;
     private Dictionary<string, ControllerFeedbackOverride> feedbackOverrides;
     private ControllerSettingsDialog? activeSettingsDialog;
+    private System.Threading.CancellationTokenSource? volumePreviewCts;
     private volatile bool micMuted = LoadSavedMicMuted();
     private volatile bool paused;
     private volatile bool resettingUsb;
@@ -192,7 +194,7 @@ internal sealed class PureTrayContext : ApplicationContext
             host.Desktop.Active = false;
             host.ApplyProfile(profile);
             host.ApplyLight(MakeSlotLight(globalFb.Brightness, s));
-            host.ApplySpeaker(MakeSpeakerSettings(settings.SpeakerEnabled));
+            host.ApplySpeaker(MakeSpeakerSettings(settings.SpeakerEnabled, globalFb.SpeakerVolume));
             host.ApplyMic(MakeMicSettings(settings.MicEnabled, micMuted));
             host.ControllerOpened = OnControllerOpenedAsync;
             host.MicButtonPressed += () => OnMicButtonPressed(s);
@@ -222,7 +224,6 @@ internal sealed class PureTrayContext : ApplicationContext
             Font = menuFont,
             ShowImageMargin = true,
             ShowCheckMargin = false,
-            Padding = new Padding(6, 6, 6, 6),
             DropShadowEnabled = true
         };
 
@@ -542,7 +543,7 @@ internal sealed class PureTrayContext : ApplicationContext
     }
 
     private EffectiveFeedback GetGlobalFeedback() =>
-        new(settings.GlobalVibration, settings.GlobalTriggerEffect, settings.GlobalBrightness);
+        new(settings.GlobalVibration, settings.GlobalTriggerEffect, settings.GlobalBrightness, Math.Clamp(settings.GlobalSpeakerVolume, 0, 100));
 
     private EffectiveFeedback GetEffectiveFeedback(string? hwId)
     {
@@ -552,7 +553,8 @@ internal sealed class PureTrayContext : ApplicationContext
             return new EffectiveFeedback(
                 ov.Vibration ?? g.Vibration,
                 ov.TriggerEffect ?? g.TriggerEffect,
-                ov.Brightness ?? g.Brightness);
+                ov.Brightness ?? g.Brightness,
+                Math.Clamp(ov.SpeakerVolume ?? g.SpeakerVolume, 0, 100));
         }
         return g;
     }
@@ -579,6 +581,7 @@ internal sealed class PureTrayContext : ApplicationContext
         BridgeHost host = manager.Host(slotNumber);
         host.ApplyProfile(MakeProfile(eff));
         host.ApplyLight(MakeSlotLight(eff.Brightness, slotNumber));
+        host.ApplySpeaker(MakeSpeakerSettings(GetEffectiveSpeaker(hwId), eff.SpeakerVolume));
     }
 
     private void ApplyFeedbackToAllHosts()
@@ -599,8 +602,8 @@ internal sealed class PureTrayContext : ApplicationContext
         });
     }
 
-    private static SpeakerSettings MakeSpeakerSettings(bool enabled) =>
-        new(Enabled: enabled, SpeakerVolume: 1.0, HeadphoneVolume: 1.0);
+    private static SpeakerSettings MakeSpeakerSettings(bool enabled, int volumePercent = 100) =>
+        new(Enabled: enabled, SpeakerVolume: Math.Clamp(volumePercent, 0, 100) / 100.0, HeadphoneVolume: 1.0);
 
     private static MicSettings MakeMicSettings(bool enabled, bool muted) =>
         new(Enabled: enabled, Gain: 1.0, NoiseGate: true, Muted: muted, Button: enabled);
@@ -708,7 +711,7 @@ internal sealed class PureTrayContext : ApplicationContext
     private void ApplyAudioForSlot(int slotNumber, string? hwId)
     {
         BridgeHost host = manager.Host(slotNumber);
-        host.ApplySpeaker(MakeSpeakerSettings(GetEffectiveSpeaker(hwId)));
+        host.ApplySpeaker(MakeSpeakerSettings(GetEffectiveSpeaker(hwId), GetEffectiveFeedback(hwId).SpeakerVolume));
         host.ApplyMic(MakeMicSettings(GetEffectiveMic(hwId), IsSlotMicMuted(hwId)));
     }
 
@@ -747,7 +750,7 @@ internal sealed class PureTrayContext : ApplicationContext
         speakerOverrides[hwId] = next;
         PersistSettings();
         WriteLog($"P{slotNum} ({hwId}): speaker -> {next}");
-        _ = Task.Run(() => manager.Host(slotNum).ApplySpeaker(MakeSpeakerSettings(next)));
+        _ = Task.Run(() => manager.Host(slotNum).ApplySpeaker(MakeSpeakerSettings(next, GetEffectiveFeedback(hwId).SpeakerVolume)));
         uiDirty = true;
     }
 
@@ -1407,6 +1410,25 @@ internal sealed class PureTrayContext : ApplicationContext
                     UpdateControllerFeedbackOverride(target.HardwareId!, target.SlotNumber, cur => cur with { Brightness = level }, $"indicator brightness -> {(level?.ToString() ?? "Global")}");
                 }
             },
+            onSpeakerVolumeChanged: (target, vol) =>
+            {
+                if (target.IsGlobal)
+                {
+                    int next = Math.Clamp(vol ?? 100, 0, 100);
+                    settings = settings with { GlobalSpeakerVolume = next };
+                    PersistSettings();
+                    WriteLog($"global speaker volume -> {next}%");
+                    ApplyFeedbackToAllHosts();
+                    PreviewSpeakerVolume(target);
+                    uiDirty = true;
+                }
+                else
+                {
+                    int? next = vol.HasValue ? Math.Clamp(vol.Value, 0, 100) : null;
+                    UpdateControllerFeedbackOverride(target.HardwareId!, target.SlotNumber, cur => cur with { SpeakerVolume = next }, $"speaker volume -> {(next.HasValue ? $"{next}%" : "Global")}");
+                    PreviewSpeakerVolume(target);
+                }
+            },
             onResetTarget: target =>
             {
                 if (target.IsGlobal)
@@ -1415,7 +1437,8 @@ internal sealed class PureTrayContext : ApplicationContext
                     {
                         GlobalVibration = IntensityLevel.Strong,
                         GlobalTriggerEffect = IntensityLevel.Strong,
-                        GlobalBrightness = IndicatorBrightnessLevel.Bright
+                        GlobalBrightness = IndicatorBrightnessLevel.Bright,
+                        GlobalSpeakerVolume = 100
                     };
                     PersistSettings();
                     WriteLog("global controller settings -> reset to PS5 defaults");
@@ -1438,7 +1461,8 @@ internal sealed class PureTrayContext : ApplicationContext
                 {
                     GlobalVibration = IntensityLevel.Strong,
                     GlobalTriggerEffect = IntensityLevel.Strong,
-                    GlobalBrightness = IndicatorBrightnessLevel.Bright
+                    GlobalBrightness = IndicatorBrightnessLevel.Bright,
+                    GlobalSpeakerVolume = 100
                 };
                 PersistSettings();
                 WriteLog("all controllers + global settings -> reset to PS5 defaults");
@@ -1461,6 +1485,45 @@ internal sealed class PureTrayContext : ApplicationContext
         dlg.Show();
         dlg.Activate();
     }
+    private void PreviewSpeakerVolume(ControllerTargetItem target)
+    {
+        if (exiting) return;
+        var nextCts = new System.Threading.CancellationTokenSource();
+        var prevCts = System.Threading.Interlocked.Exchange(ref volumePreviewCts, nextCts);
+        try { prevCts?.Cancel(); prevCts?.Dispose(); } catch { }
+        var ct = nextCts.Token;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(40, ct);
+                if (target.IsGlobal)
+                {
+                    foreach (ControllerSlot c in manager.Controllers)
+                    {
+                        if (ct.IsCancellationRequested) break;
+                        string hwId = ResolveHardwareId(c);
+                        bool hasCustomVol = feedbackOverrides.TryGetValue(hwId, out ControllerFeedbackOverride? ov) && ov?.SpeakerVolume.HasValue == true;
+                        if (!hasCustomVol && GetEffectiveSpeaker(hwId) && GetEffectiveFeedback(hwId).SpeakerVolume > 0)
+                        {
+                            _ = manager.Host(c.Slot).PlaySpeakerVolumeTickAsync(ct);
+                        }
+                    }
+                }
+                else if (target.SlotNumber >= 1 && target.SlotNumber <= BridgeManager.MaxControllers)
+                {
+                    if (GetEffectiveSpeaker(target.HardwareId) && GetEffectiveFeedback(target.HardwareId).SpeakerVolume > 0)
+                    {
+                        await manager.Host(target.SlotNumber).PlaySpeakerVolumeTickAsync(ct);
+                    }
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch { }
+        });
+    }
+
     private void UpdateControllerFeedbackOverride(
         string hwId,
         int slotNum,
@@ -2176,9 +2239,83 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromPoint(Point pt, uint dwFlags);
+
+    [DllImport("shcore.dll")]
+    private static extern int GetDpiForMonitor(IntPtr hmonitor, int dpiType, out uint dpiX, out uint dpiY);
+
     public DarkMenuRenderer() : base(new FrostedColorTable())
     {
         RoundedEdges = false;
+    }
+
+    private static float GetDpiScale(ToolStrip? ts, int itemHeight = 0)
+    {
+        float s = 1f;
+        try
+        {
+            if (ts != null && ts.DeviceDpi >= 96)
+            {
+                s = ts.DeviceDpi / 96f;
+            }
+            if (s <= 1.01f)
+            {
+                Point pt = (ts != null && ts.Visible) ? ts.Location : Cursor.Position;
+                IntPtr mon = MonitorFromPoint(pt, 2);
+                if (mon != IntPtr.Zero && GetDpiForMonitor(mon, 0, out uint dpiX, out _) == 0 && dpiX >= 96)
+                {
+                    s = Math.Max(s, dpiX / 96f);
+                }
+            }
+        }
+        catch { }
+        if (s <= 1.01f && itemHeight > 30)
+        {
+            s = itemHeight / 24f;
+        }
+        return Math.Clamp(s, 1f, 3.5f);
+    }
+
+    private static int Sc(float px, float s) => (int)Math.Round(px * s);
+
+    private static readonly Dictionary<int, Bitmap> DpiSpacerCache = new();
+
+    private static Bitmap GetDpiSpacerBitmap(int width)
+    {
+        int w = Math.Max(16, width);
+        if (!DpiSpacerCache.TryGetValue(w, out Bitmap? bmp))
+        {
+            bmp = new Bitmap(w, 1);
+            DpiSpacerCache[w] = bmp;
+        }
+        return bmp;
+    }
+
+    private static void ApplyDpiMetrics(ToolStrip ts)
+    {
+        float s = GetDpiScale(ts);
+        int imgSz = Sc(16f, s);
+        int spacerW = Sc(19f, s);
+        var pad = new Padding(Sc(6f, s), Sc(10f, s), Sc(6f, s), Sc(7f, s));
+        ts.SuspendLayout();
+        ts.ImageScalingSize = new Size(imgSz, imgSz);
+        ts.Padding = pad;
+        foreach (ToolStripItem item in ts.Items)
+        {
+            if (item is ToolStripMenuItem mi && !mi.Enabled && !mi.Checked && !mi.CheckOnClick)
+            {
+                mi.ImageScaling = ToolStripItemImageScaling.None;
+                mi.Image = GetDpiSpacerBitmap(spacerW);
+                break;
+            }
+        }
+        ts.ResumeLayout(true);
+        ts.PerformLayout();
+        if (ts is ToolStripDropDown dd && dd.AutoSize)
+        {
+            dd.Size = dd.GetPreferredSize(Size.Empty);
+        }
     }
 
     protected override void Initialize(ToolStrip toolStrip)
@@ -2186,12 +2323,20 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
         base.Initialize(toolStrip);
         toolStrip.BackColor = BgCanvas;
         toolStrip.ForeColor = TextPrimary;
-        toolStrip.Padding = new Padding(6, 10, 6, 7);
         toolStrip.Font = new Font("Segoe UI", 9.5f, FontStyle.Regular);
-        toolStrip.HandleCreated += (_, _) => ApplyWin11Frame(toolStrip.Handle);
+        ApplyDpiMetrics(toolStrip);
+        toolStrip.HandleCreated += (_, _) =>
+        {
+            ApplyDpiMetrics(toolStrip);
+            ApplyWin11Frame(toolStrip.Handle);
+        };
         if (toolStrip is ToolStripDropDown dd)
         {
-            dd.Opening += (_, _) => ApplyWin11Frame(dd.Handle);
+            dd.Opening += (_, _) =>
+            {
+                ApplyDpiMetrics(dd);
+                ApplyWin11Frame(dd.Handle);
+            };
             dd.Opened += (_, _) => ApplyWin11Frame(dd.Handle);
         }
     }
@@ -2211,12 +2356,14 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
 
     protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
     {
+        float s = GetDpiScale(e.ToolStrip);
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         using var bg = new SolidBrush(BgCanvas);
         g.FillRectangle(bg, e.AffectedBounds);
 
-        var bar = new Rectangle(0, 0, Math.Max(1, e.AffectedBounds.Width), 2);
+        int barH = Math.Max(2, Sc(2f, s));
+        var bar = new Rectangle(0, 0, Math.Max(1, e.AffectedBounds.Width), barH);
         using var grad = new LinearGradientBrush(bar, CyanAccent, VioletAccent, LinearGradientMode.Horizontal);
         g.FillRectangle(grad, bar);
     }
@@ -2231,178 +2378,198 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
 
     protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
     {
-        if (e.Item != null)
+        float s = GetDpiScale(e.Item?.Owner, e.Item?.Height ?? 0);
+        Color color = (e.Item != null && e.Item.Selected) ? CyanAccent : TextMuted;
+        var g = e.Graphics;
+        var prev = g.SmoothingMode;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        float cx = e.ArrowRectangle.Left + (e.ArrowRectangle.Width / 2f) - (2.5f * s);
+        float cy = e.ArrowRectangle.Top + (e.ArrowRectangle.Height / 2f);
+        float aw = 3.0f * s;
+        float ah = 4.2f * s;
+        using var pen = new Pen(color, Math.Max(1.4f, 1.5f * s))
         {
-            e.ArrowColor = e.Item.Selected ? CyanAccent : TextMuted;
-        }
-        base.OnRenderArrow(e);
+            StartCap = LineCap.Round,
+            EndCap = LineCap.Round,
+            LineJoin = LineJoin.Round
+        };
+        g.DrawLines(pen, new[]
+        {
+            new PointF(cx - aw * 0.4f, cy - ah),
+            new PointF(cx + aw * 0.8f, cy),
+            new PointF(cx - aw * 0.4f, cy + ah)
+        });
+        g.SmoothingMode = prev;
+    }
+
+    private static float GetIconColumnCenterX(ToolStripItemRenderEventArgs e, float s, int kLeft)
+    {
+        float imgW = e.ToolStrip != null ? e.ToolStrip.ImageScalingSize.Width : 16f * s;
+        return kLeft + (imgW * 0.5f) + (4.5f * s);
     }
 
     protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+    {
+        float s = GetDpiScale(e.ToolStrip, e.Item.Height);
+
+        // PureSense-Support-Bg-Start
+        if (string.Equals(e.Item.Tag as string, "support", StringComparison.Ordinal))
         {
-            // PureSense-Support-Bg-Start
-            if (string.Equals(e.Item.Tag as string, "support", StringComparison.Ordinal))
-            {
-                if (e.Item.Selected && e.Item.Enabled)
-                {
-                    int sMaxW = e.ToolStrip?.ClientSize.Width ?? e.Item.Width;
-                    int sLeft = Math.Max(2, 5 - e.Item.Bounds.X);
-                    int sRight = Math.Min(e.Item.Width - 2, sMaxW - 6 - e.Item.Bounds.X);
-                    int sW = Math.Max(10, sRight - sLeft);
-                    int sH = Math.Max(10, e.Item.Height - 4);
-                    var prevSmooth = e.Graphics.SmoothingMode;
-                    e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                    int d = 10;
-                    var rect = new Rectangle(sLeft, 2, sW, sH);
-                    using var path = new System.Drawing.Drawing2D.GraphicsPath();
-                    path.AddArc(rect.X, rect.Y, d, d, 180, 90);
-                    path.AddArc(rect.Right - d, rect.Y, d, d, 270, 90);
-                    path.AddArc(rect.Right - d, rect.Bottom - d, d, d, 0, 90);
-                    path.AddArc(rect.X, rect.Bottom - d, d, d, 90, 90);
-                    path.CloseFigure();
-                    using var fill = new SolidBrush(Color.FromArgb(46, 33, 74));
-                    using var pen = new Pen(Color.FromArgb(142, 108, 224), 1f);
-                    e.Graphics.FillPath(fill, path);
-                    e.Graphics.DrawPath(pen, path);
-                    e.Graphics.SmoothingMode = prevSmooth;
-                }
-                return;
-            }
-            // PureSense-Support-Bg-End
-            string? tag = e.Item.Tag as string;
-            bool isKofi = tag == "kofi";
-            bool isTako = tag == "tako";
-            bool isUpdateReady = tag == "update_ready";
-            bool isPowerOff = tag == "poweroff";
-            bool isAutoPowerOn = tag == "autopower_on";
-            bool isAutoPowerOff = tag == "autopower_off";
-            bool isCtrlSettings = tag == "controller_settings";
-            bool isDanger = isPowerOff || tag == "danger" || string.Equals(e.Item.Text, "Exit", System.StringComparison.OrdinalIgnoreCase);
-
-            int kMaxW = e.ToolStrip != null ? e.ToolStrip.ClientSize.Width : e.Item.Width;
-            int kLeft = System.Math.Max(2, 5 - e.Item.Bounds.X);
-            int kRight = System.Math.Min(e.Item.Width - 2, kMaxW - 6 - e.Item.Bounds.X);
-
             if (e.Item.Selected && e.Item.Enabled)
             {
-                var kRect = new System.Drawing.Rectangle(kLeft, 1, kRight - kLeft, e.Item.Height - 2);
-                int kr = 6, kd = kr * 2;
-                if (kRect.Width > kd && kRect.Height > kd)
-                {
-                    using var kPath = new System.Drawing.Drawing2D.GraphicsPath();
-                    kPath.AddArc(kRect.X, kRect.Y, kd, kd, 180, 90);
-                    kPath.AddArc(kRect.Right - kd, kRect.Y, kd, kd, 270, 90);
-                    kPath.AddArc(kRect.Right - kd, kRect.Bottom - kd, kd, kd, 0, 90);
-                    kPath.AddArc(kRect.X, kRect.Bottom - kd, kd, kd, 90, 90);
-                    kPath.CloseFigure();
-                    var kPrev = e.Graphics.SmoothingMode;
-                    e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                    var fillColor = isKofi
-                        ? System.Drawing.Color.FromArgb(78, 46, 28) : isTako ? System.Drawing.Color.FromArgb(76, 31, 56) : isUpdateReady ? System.Drawing.Color.FromArgb(16, 54, 78)
-                        : isDanger
-                            ? System.Drawing.Color.FromArgb(68, 24, 30)
-                            : isAutoPowerOn
-                                ? System.Drawing.Color.FromArgb(18, 56, 46)
-                                : isCtrlSettings
-                                    ? System.Drawing.Color.FromArgb(60, 46, 20)
-                                    : System.Drawing.Color.FromArgb(26, 39, 64);
-                    var penColor = isKofi
-                        ? System.Drawing.Color.FromArgb(168, 114, 72) : isTako ? System.Drawing.Color.FromArgb(200, 90, 142) : isUpdateReady ? System.Drawing.Color.FromArgb(72, 186, 240)
-                        : isDanger
-                            ? System.Drawing.Color.FromArgb(165, 58, 68)
-                            : isAutoPowerOn
-                                ? System.Drawing.Color.FromArgb(56, 152, 120)
-                                : isCtrlSettings
-                                    ? System.Drawing.Color.FromArgb(176, 138, 62)
-                                    : System.Drawing.Color.FromArgb(56, 94, 142);
-                    using (var kFill = new System.Drawing.SolidBrush(fillColor))
-                        e.Graphics.FillPath(kFill, kPath);
-                    using (var kPen = new System.Drawing.Pen(penColor, 1f))
-                        e.Graphics.DrawPath(kPen, kPath);
-                    e.Graphics.SmoothingMode = kPrev;
-                }
+                int sMaxW = e.ToolStrip?.ClientSize.Width ?? e.Item.Width;
+                int sLeft = Math.Max(Sc(2f, s), Sc(5f, s) - e.Item.Bounds.X);
+                int sRight = Math.Min(e.Item.Width - Sc(2f, s), sMaxW - Sc(6f, s) - e.Item.Bounds.X);
+                int sW = Math.Max(Sc(10f, s), sRight - sLeft);
+                int sH = Math.Max(Sc(10f, s), e.Item.Height - Sc(4f, s));
+                var prevSmooth = e.Graphics.SmoothingMode;
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                var rect = new Rectangle(sLeft, Sc(2f, s), sW, sH);
+                using var path = RoundedRect(rect, Sc(5f, s));
+                using var fill = new SolidBrush(Color.FromArgb(46, 33, 74));
+                using var pen = new Pen(Color.FromArgb(142, 108, 224), Math.Max(1f, s));
+                e.Graphics.FillPath(fill, path);
+                e.Graphics.DrawPath(pen, path);
+                e.Graphics.SmoothingMode = prevSmooth;
             }
+            return;
+        }
+        // PureSense-Support-Bg-End
 
-            if (isPowerOff)
+        string? tag = e.Item.Tag as string;
+        bool isKofi = tag == "kofi";
+        bool isTako = tag == "tako";
+        bool isUpdateReady = tag == "update_ready";
+        bool isPowerOff = tag == "poweroff";
+        bool isAutoPowerOn = tag == "autopower_on";
+        bool isAutoPowerOff = tag == "autopower_off";
+        bool isCtrlSettings = tag == "controller_settings";
+        bool isDanger = isPowerOff || tag == "danger" || string.Equals(e.Item.Text, "Exit", StringComparison.OrdinalIgnoreCase);
+
+        int kMaxW = e.ToolStrip != null ? e.ToolStrip.ClientSize.Width : e.Item.Width;
+        int kLeft = Math.Max(Sc(2f, s), Sc(5f, s) - e.Item.Bounds.X);
+        int kRight = Math.Min(e.Item.Width - Sc(2f, s), kMaxW - Sc(6f, s) - e.Item.Bounds.X);
+
+        if (e.Item.Selected && e.Item.Enabled)
+        {
+            int insetY = Math.Max(1, Sc(1f, s));
+            var kRect = new Rectangle(kLeft, insetY, kRight - kLeft, e.Item.Height - (insetY * 2));
+            int kr = Sc(6f, s);
+            if (kRect.Width > kr * 2 && kRect.Height > kr * 2)
             {
+                using var kPath = RoundedRect(kRect, kr);
                 var kPrev = e.Graphics.SmoothingMode;
-                e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                var iconColor = !e.Item.Enabled
-                    ? System.Drawing.Color.FromArgb(110, 120, 138)
-                    : e.Item.Selected
-                        ? System.Drawing.Color.FromArgb(255, 140, 140)
-                        : System.Drawing.Color.FromArgb(235, 118, 118);
-                float cx = kLeft + 12.5f;
-                float cy = e.Item.Height / 2f;
-                using var pPen = new System.Drawing.Pen(iconColor, 1.7f)
-                {
-                    StartCap = System.Drawing.Drawing2D.LineCap.Round,
-                    EndCap = System.Drawing.Drawing2D.LineCap.Round
-                };
-                e.Graphics.DrawArc(pPen, cx - 5f, cy - 4.5f, 10f, 10f, -50f, 280f);
-                e.Graphics.DrawLine(pPen, cx, cy - 6f, cx, cy - 1f);
-                e.Graphics.SmoothingMode = kPrev;
-            }
-            else if (isAutoPowerOn || isAutoPowerOff)
-            {
-                var kPrev = e.Graphics.SmoothingMode;
-                e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                var iconColor = isAutoPowerOn
-                    ? (e.Item.Selected ? System.Drawing.Color.FromArgb(154, 248, 210) : System.Drawing.Color.FromArgb(110, 231, 183))
-                    : (e.Item.Selected ? System.Drawing.Color.FromArgb(200, 214, 232) : System.Drawing.Color.FromArgb(138, 152, 174));
-                float cx = kLeft + 12.5f;
-                float cy = e.Item.Height / 2f;
-                using var cPen = new System.Drawing.Pen(iconColor, 1.5f)
-                {
-                    StartCap = System.Drawing.Drawing2D.LineCap.Round,
-                    EndCap = System.Drawing.Drawing2D.LineCap.Round
-                };
-                e.Graphics.DrawEllipse(cPen, cx - 5.2f, cy - 5.2f, 10.4f, 10.4f);
-                e.Graphics.DrawLine(cPen, cx, cy, cx, cy - 2.9f);
-                e.Graphics.DrawLine(cPen, cx, cy, cx + 2.5f, cy + 1.0f);
-                e.Graphics.SmoothingMode = kPrev;
-            }
-            else if (isCtrlSettings)
-            {
-                var kPrev = e.Graphics.SmoothingMode;
-                e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                var iconColor = e.Item.Selected
-                    ? System.Drawing.Color.FromArgb(255, 224, 146)
-                    : System.Drawing.Color.FromArgb(246, 200, 110);
-                float cx = kLeft + 12.5f;
-                float cy = e.Item.Height / 2f;
-                using var sPen = new System.Drawing.Pen(iconColor, 1.4f)
-                {
-                    StartCap = System.Drawing.Drawing2D.LineCap.Round,
-                    EndCap = System.Drawing.Drawing2D.LineCap.Round
-                };
-                using var sBrush = new System.Drawing.SolidBrush(iconColor);
-                float x1 = cx - 5.2f;
-                float x2 = cx + 5.2f;
-                e.Graphics.DrawLine(sPen, x1, cy - 3.6f, x2, cy - 3.6f);
-                e.Graphics.DrawLine(sPen, x1, cy, x2, cy);
-                e.Graphics.DrawLine(sPen, x1, cy + 3.6f, x2, cy + 3.6f);
-                e.Graphics.FillEllipse(sBrush, cx - 3.0f, cy - 5.1f, 3.0f, 3.0f);
-                e.Graphics.FillEllipse(sBrush, cx + 0.6f, cy - 1.5f, 3.0f, 3.0f);
-                e.Graphics.FillEllipse(sBrush, cx - 1.6f, cy + 2.1f, 3.0f, 3.0f);
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                var fillColor = isKofi
+                    ? Color.FromArgb(78, 46, 28) : isTako ? Color.FromArgb(76, 31, 56) : isUpdateReady ? Color.FromArgb(16, 54, 78)
+                    : isDanger
+                        ? Color.FromArgb(68, 24, 30)
+                        : isAutoPowerOn
+                            ? Color.FromArgb(18, 56, 46)
+                            : isCtrlSettings
+                                ? Color.FromArgb(60, 46, 20)
+                                : Color.FromArgb(26, 39, 64);
+                var penColor = isKofi
+                    ? Color.FromArgb(168, 114, 72) : isTako ? Color.FromArgb(200, 90, 142) : isUpdateReady ? Color.FromArgb(72, 186, 240)
+                    : isDanger
+                        ? Color.FromArgb(165, 58, 68)
+                        : isAutoPowerOn
+                            ? Color.FromArgb(56, 152, 120)
+                            : isCtrlSettings
+                                ? Color.FromArgb(176, 138, 62)
+                                : Color.FromArgb(56, 94, 142);
+                using (var kFill = new SolidBrush(fillColor))
+                    e.Graphics.FillPath(kFill, kPath);
+                using (var kPen = new Pen(penColor, Math.Max(1f, s)))
+                    e.Graphics.DrawPath(kPen, kPath);
                 e.Graphics.SmoothingMode = kPrev;
             }
         }
 
+        if (isPowerOff)
+        {
+            var kPrev = e.Graphics.SmoothingMode;
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            var iconColor = !e.Item.Enabled
+                ? Color.FromArgb(110, 120, 138)
+                : e.Item.Selected
+                    ? Color.FromArgb(255, 140, 140)
+                    : Color.FromArgb(235, 118, 118);
+            float cx = GetIconColumnCenterX(e, s, kLeft);
+            float cy = e.Item.Height / 2f;
+            using var pPen = new Pen(iconColor, 1.7f * s)
+            {
+                StartCap = LineCap.Round,
+                EndCap = LineCap.Round
+            };
+            e.Graphics.DrawArc(pPen, cx - 5.2f * s, cy - 4.7f * s, 10.4f * s, 10.4f * s, -50f, 280f);
+            e.Graphics.DrawLine(pPen, cx, cy - 6.2f * s, cx, cy - 1.0f * s);
+            e.Graphics.SmoothingMode = kPrev;
+        }
+        else if (isAutoPowerOn || isAutoPowerOff)
+        {
+            var kPrev = e.Graphics.SmoothingMode;
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            var iconColor = isAutoPowerOn
+                ? (e.Item.Selected ? Color.FromArgb(154, 248, 210) : Color.FromArgb(110, 231, 183))
+                : (e.Item.Selected ? Color.FromArgb(200, 214, 232) : Color.FromArgb(138, 152, 174));
+            float cx = GetIconColumnCenterX(e, s, kLeft);
+            float cy = e.Item.Height / 2f;
+            using var cPen = new Pen(iconColor, 1.55f * s)
+            {
+                StartCap = LineCap.Round,
+                EndCap = LineCap.Round
+            };
+            e.Graphics.DrawEllipse(cPen, cx - 5.4f * s, cy - 5.4f * s, 10.8f * s, 10.8f * s);
+            e.Graphics.DrawLine(cPen, cx, cy, cx, cy - 3.0f * s);
+            e.Graphics.DrawLine(cPen, cx, cy, cx + 2.6f * s, cy + 1.1f * s);
+            e.Graphics.SmoothingMode = kPrev;
+        }
+        else if (isCtrlSettings)
+        {
+            var kPrev = e.Graphics.SmoothingMode;
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            var iconColor = e.Item.Selected
+                ? Color.FromArgb(255, 224, 146)
+                : Color.FromArgb(246, 200, 110);
+            float cx = GetIconColumnCenterX(e, s, kLeft);
+            float cy = e.Item.Height / 2f;
+            using var sPen = new Pen(iconColor, 1.45f * s)
+            {
+                StartCap = LineCap.Round,
+                EndCap = LineCap.Round
+            };
+            using var sBrush = new SolidBrush(iconColor);
+            float x1 = cx - 5.4f * s;
+            float x2 = cx + 5.4f * s;
+            e.Graphics.DrawLine(sPen, x1, cy - 3.8f * s, x2, cy - 3.8f * s);
+            e.Graphics.DrawLine(sPen, x1, cy, x2, cy);
+            e.Graphics.DrawLine(sPen, x1, cy + 3.8f * s, x2, cy + 3.8f * s);
+            float d = 3.2f * s;
+            e.Graphics.FillEllipse(sBrush, cx - 3.1f * s, cy - 3.8f * s - d / 2f, d, d);
+            e.Graphics.FillEllipse(sBrush, cx + 0.6f * s, cy - d / 2f, d, d);
+            e.Graphics.FillEllipse(sBrush, cx - 1.6f * s, cy + 3.8f * s - d / 2f, d, d);
+            e.Graphics.SmoothingMode = kPrev;
+        }
+    }
+
     protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
     {
+        float s = GetDpiScale(e.ToolStrip, e.Item.Height);
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        int size = 16;
-        int x = 10;
+        int size = Math.Min(Sc(16f, s), Math.Max(Sc(14f, s), e.Item.Height - Sc(10f, s)));
+        int kLeft = Math.Max(Sc(2f, s), Sc(5f, s) - e.Item.Bounds.X);
+        float cx = GetIconColumnCenterX(e, s, kLeft);
+        int x = (int)Math.Round(cx - (size / 2f));
         int y = (e.Item.Height - size) / 2;
         var box = new Rectangle(x, y, size, size);
 
-        using var path = RoundedRect(box, 4);
+        using var path = RoundedRect(box, Sc(4f, s));
         using var grad = new LinearGradientBrush(box, CyanAccent, VioletAccent, LinearGradientMode.ForwardDiagonal);
         g.FillPath(grad, path);
 
-        using var checkPen = new Pen(Color.FromArgb(12, 18, 30), 2.1f)
+        using var checkPen = new Pen(Color.FromArgb(12, 18, 30), 2.1f * s)
         {
             StartCap = LineCap.Round,
             EndCap = LineCap.Round,
@@ -2410,92 +2577,94 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
         };
         g.DrawLines(checkPen, new[]
         {
-            new PointF(x + 4.0f, y + 8.3f),
-            new PointF(x + 6.8f, y + 11.2f),
-            new PointF(x + 12.2f, y + 5.2f)
+            new PointF(x + size * 0.25f, y + size * 0.52f),
+            new PointF(x + size * 0.43f, y + size * 0.70f),
+            new PointF(x + size * 0.76f, y + size * 0.33f)
         });
     }
 
     protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
     {
+        float s = GetDpiScale(e.ToolStrip);
+        int pad = Sc(10f, s);
         int y = e.Item.Height / 2;
-        using var pen = new Pen(DividerColor, 1f);
-        e.Graphics.DrawLine(pen, 10, y, e.Item.Width - 10, y);
+        using var pen = new Pen(DividerColor, Math.Max(1f, s));
+        e.Graphics.DrawLine(pen, pad, y, e.Item.Width - pad, y);
     }
 
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
     {
-            // PureSense-Support-Text-Start
-            if (string.Equals(e.Item.Tag as string, "support", StringComparison.Ordinal))
-            {
-                e.TextColor = Color.FromArgb(204, 174, 255);
-                base.OnRenderItemText(e);
-                return;
-            }
-            // PureSense-Support-Text-End
-            // puresense-tako-update-text
-            if (e.Item.Tag as string == "tako")
-            {
-                e.TextColor = e.Item.Selected
-                    ? System.Drawing.Color.FromArgb(255, 198, 226)
-                    : System.Drawing.Color.FromArgb(245, 162, 204);
+        // PureSense-Support-Text-Start
+        if (string.Equals(e.Item.Tag as string, "support", StringComparison.Ordinal))
+        {
+            e.TextColor = Color.FromArgb(204, 174, 255);
             base.OnRenderItemText(e);
-                return;
-            }
-            if (e.Item.Tag as string == "update_ready")
-            {
-                e.TextColor = e.Item.Selected
-                    ? System.Drawing.Color.FromArgb(175, 242, 255)
-                    : System.Drawing.Color.FromArgb(100, 220, 255);
-                base.OnRenderItemText(e);
-                return;
-            }
-            // puresense-ctrlsettings-text
-            if (e.Item.Tag as string == "controller_settings")
-            {
-                e.TextColor = e.Item.Selected
-                    ? System.Drawing.Color.FromArgb(255, 228, 160)
-                    : System.Drawing.Color.FromArgb(246, 200, 110);
-                base.OnRenderItemText(e);
-                return;
-            }
-            // puresense-autopower-text
-            if (e.Item.Tag as string == "autopower_on")
-            {
-                e.TextColor = e.Item.Selected
-                    ? System.Drawing.Color.FromArgb(164, 250, 216)
-                    : System.Drawing.Color.FromArgb(110, 231, 183);
-                base.OnRenderItemText(e);
-                return;
-            }
-            if (e.Item.Tag as string == "autopower_off")
-            {
-                e.TextColor = e.Item.Selected
-                    ? System.Drawing.Color.FromArgb(218, 228, 244)
-                    : System.Drawing.Color.FromArgb(160, 174, 198);
-                base.OnRenderItemText(e);
-                return;
-            }
-            // puresense-poweroff-text
-            if (e.Item.Tag as string == "poweroff")
-            {
-                e.TextColor = !e.Item.Enabled
-                    ? System.Drawing.Color.FromArgb(110, 120, 138)
-                    : e.Item.Selected
-                        ? System.Drawing.Color.FromArgb(255, 152, 152)
-                        : System.Drawing.Color.FromArgb(240, 128, 128);
-                base.OnRenderItemText(e);
-                return;
-            }
-            // puresense-kofi-text
-            if (e.Item.Tag as string == "kofi")
-            {
-                e.TextColor = e.Item.Selected
-                    ? System.Drawing.Color.FromArgb(255, 226, 184)
-                    : System.Drawing.Color.FromArgb(232, 195, 148);
-                base.OnRenderItemText(e);
-                return;
-            }
+            return;
+        }
+        // PureSense-Support-Text-End
+        // puresense-tako-update-text
+        if (e.Item.Tag as string == "tako")
+        {
+            e.TextColor = e.Item.Selected
+                ? Color.FromArgb(255, 198, 226)
+                : Color.FromArgb(245, 162, 204);
+            base.OnRenderItemText(e);
+            return;
+        }
+        if (e.Item.Tag as string == "update_ready")
+        {
+            e.TextColor = e.Item.Selected
+                ? Color.FromArgb(175, 242, 255)
+                : Color.FromArgb(100, 220, 255);
+            base.OnRenderItemText(e);
+            return;
+        }
+        // puresense-ctrlsettings-text
+        if (e.Item.Tag as string == "controller_settings")
+        {
+            e.TextColor = e.Item.Selected
+                ? Color.FromArgb(255, 228, 160)
+                : Color.FromArgb(246, 200, 110);
+            base.OnRenderItemText(e);
+            return;
+        }
+        // puresense-autopower-text
+        if (e.Item.Tag as string == "autopower_on")
+        {
+            e.TextColor = e.Item.Selected
+                ? Color.FromArgb(164, 250, 216)
+                : Color.FromArgb(110, 231, 183);
+            base.OnRenderItemText(e);
+            return;
+        }
+        if (e.Item.Tag as string == "autopower_off")
+        {
+            e.TextColor = e.Item.Selected
+                ? Color.FromArgb(218, 228, 244)
+                : Color.FromArgb(160, 174, 198);
+            base.OnRenderItemText(e);
+            return;
+        }
+        // puresense-poweroff-text
+        if (e.Item.Tag as string == "poweroff")
+        {
+            e.TextColor = !e.Item.Enabled
+                ? Color.FromArgb(110, 120, 138)
+                : e.Item.Selected
+                    ? Color.FromArgb(255, 152, 152)
+                    : Color.FromArgb(240, 128, 128);
+            base.OnRenderItemText(e);
+            return;
+        }
+        // puresense-kofi-text
+        if (e.Item.Tag as string == "kofi")
+        {
+            e.TextColor = e.Item.Selected
+                ? Color.FromArgb(255, 226, 184)
+                : Color.FromArgb(232, 195, 148);
+            base.OnRenderItemText(e);
+            return;
+        }
         e.Graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
         string txt = e.Text ?? string.Empty;
         string? tag = e.Item.Tag as string;
@@ -2535,7 +2704,8 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
 
     private static GraphicsPath RoundedRect(Rectangle r, int radius)
     {
-        int d = radius * 2;
+        int rad = Math.Max(1, Math.Min(radius, Math.Min(r.Width, r.Height) / 2));
+        int d = rad * 2;
         var p = new GraphicsPath();
         p.AddArc(r.X, r.Y, d, d, 180, 90);
         p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
@@ -2563,8 +2733,14 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
 
 internal sealed class AutoPowerOffDialog : Form
 {
-    [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+    [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromPoint(Point pt, uint dwFlags);
+
+    [DllImport("shcore.dll")]
+    private static extern int GetDpiForMonitor(IntPtr hmonitor, int dpiType, out uint dpiX, out uint dpiY);
 
     private readonly TextBox minutesBox;
     private readonly Label errorLabel;
@@ -2573,13 +2749,18 @@ internal sealed class AutoPowerOffDialog : Form
 
     public AutoPowerOffDialog(int currentMinutes)
     {
+        Point launchPt = Cursor.Position;
+        float s = GetMonitorScale(launchPt);
+        int Sc(float v) => (int)Math.Round(v * s);
+
         Text = AppStrings.AutoPowerDialogTitle;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
-        StartPosition = FormStartPosition.CenterScreen;
+        StartPosition = FormStartPosition.Manual;
+        AutoScaleMode = AutoScaleMode.None;
         TopMost = true;
-        ClientSize = new Size(376, 168);
+        ClientSize = new Size(Sc(376), Sc(172));
         BackColor = Color.FromArgb(15, 20, 34);
         ForeColor = Color.FromArgb(236, 242, 252);
         Font = new Font("Segoe UI", 9.5f, FontStyle.Regular);
@@ -2604,7 +2785,8 @@ internal sealed class AutoPowerOffDialog : Form
         var title = new Label
         {
             Text = AppStrings.AutoPowerDialogHeader,
-            Location = new Point(16, 14),
+            UseMnemonic = false,
+            Location = new Point(Sc(16), Sc(14)),
             AutoSize = true,
             Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
             ForeColor = Color.FromArgb(100, 220, 255)
@@ -2613,7 +2795,8 @@ internal sealed class AutoPowerOffDialog : Form
         var prompt = new Label
         {
             Text = AppStrings.AutoPowerDialogPrompt,
-            Location = new Point(16, 38),
+            UseMnemonic = false,
+            Location = new Point(Sc(16), Sc(38)),
             AutoSize = true,
             ForeColor = Color.FromArgb(182, 196, 218)
         };
@@ -2621,8 +2804,8 @@ internal sealed class AutoPowerOffDialog : Form
         minutesBox = new TextBox
         {
             Text = (currentMinutes > 0 ? currentMinutes : 20).ToString(),
-            Location = new Point(16, 66),
-            Size = new Size(344, 28),
+            Location = new Point(Sc(16), Sc(66)),
+            Size = new Size(Sc(344), Sc(28)),
             BackColor = Color.FromArgb(24, 31, 50),
             ForeColor = Color.FromArgb(240, 245, 255),
             BorderStyle = BorderStyle.FixedSingle
@@ -2631,16 +2814,17 @@ internal sealed class AutoPowerOffDialog : Form
         errorLabel = new Label
         {
             Text = "",
-            Location = new Point(16, 97),
-            Size = new Size(344, 18),
+            UseMnemonic = false,
+            Location = new Point(Sc(16), Sc(98)),
+            Size = new Size(Sc(344), Sc(20)),
             ForeColor = Color.FromArgb(255, 128, 128)
         };
 
         var cancelBtn = new Button
         {
             Text = AppStrings.BtnCancel,
-            Location = new Point(180, 120),
-            Size = new Size(86, 32),
+            Location = new Point(Sc(180), Sc(124)),
+            Size = new Size(Sc(86), Sc(32)),
             FlatStyle = FlatStyle.Flat,
             BackColor = Color.FromArgb(30, 38, 58),
             ForeColor = Color.FromArgb(220, 230, 246),
@@ -2652,8 +2836,8 @@ internal sealed class AutoPowerOffDialog : Form
         var saveBtn = new Button
         {
             Text = AppStrings.BtnSave,
-            Location = new Point(274, 120),
-            Size = new Size(86, 32),
+            Location = new Point(Sc(274), Sc(124)),
+            Size = new Size(Sc(86), Sc(32)),
             FlatStyle = FlatStyle.Flat,
             BackColor = Color.FromArgb(72, 196, 255),
             ForeColor = Color.FromArgb(10, 16, 28),
@@ -2688,6 +2872,28 @@ internal sealed class AutoPowerOffDialog : Form
         Controls.Add(cancelBtn);
         Controls.Add(saveBtn);
 
+        Load += (_, _) =>
+        {
+            Rectangle wa = Screen.FromPoint(launchPt).WorkingArea;
+            Location = new Point(
+                wa.Left + Math.Max(0, (wa.Width - Width) / 2),
+                wa.Top + Math.Max(0, (wa.Height - Height) / 2));
+        };
+
         Shown += (_, _) => { minutesBox.Focus(); minutesBox.SelectAll(); };
+    }
+
+    private float GetMonitorScale(Point pt)
+    {
+        try
+        {
+            IntPtr mon = MonitorFromPoint(pt, 2);
+            if (mon != IntPtr.Zero && GetDpiForMonitor(mon, 0, out uint dpiX, out _) == 0 && dpiX >= 96)
+            {
+                return dpiX / 96f;
+            }
+        }
+        catch { }
+        return DeviceDpi >= 96 ? DeviceDpi / 96f : 1f;
     }
 }

@@ -192,6 +192,60 @@ public sealed partial class BridgeHost
 			}
 		}, cancel);
 
+	// Plays a short PS5-style chime on the controller speaker to preview the current volume level.
+	public Task<bool> PlaySpeakerVolumeTickAsync(CancellationToken cancel = default) =>
+		WithSessionAsync(async (session, _) =>
+		{
+			Kopru.Core.Audio.SpeakerAudioSender? sender = session.Speaker;
+			if (sender == null || sender.Volume <= 0)
+			{
+				return;
+			}
+
+			const int sr = Kopru.Core.Audio.SpeakerAudioSender.InputRate;
+			const int chunkFrames = Kopru.Core.Audio.SpeakerAudioSender.FrameSamples;
+			const int frameBytes = Kopru.Core.Audio.SpeakerAudioSender.InputChannels * 2;
+			byte[] chunk = new byte[chunkFrames * frameBytes];
+
+			const int noteEnd = sr * 105 / 1000;
+			const int totalFrames = sr * 130 / 1000;
+
+			int sampleIdx = 0;
+			var clock = System.Diagnostics.Stopwatch.StartNew();
+
+			while (sampleIdx < totalFrames && !cancel.IsCancellationRequested)
+			{
+				double leadSec = clock.Elapsed.TotalSeconds + 0.055;
+				int targetSamples = Math.Min(totalFrames, (int)(leadSec * sr));
+
+				while (sampleIdx < targetSamples)
+				{
+					int n = Math.Min(chunkFrames, totalFrames - sampleIdx);
+					Array.Clear(chunk, 0, n * frameBytes);
+					for (int i = 0; i < n; i++)
+					{
+						int t = sampleIdx + i;
+						double val = 0;
+						if (t < noteEnd)
+						{
+							double localSec = t / (double)sr;
+							double durSec = noteEnd / (double)sr;
+							double env = Math.Min(1.0, localSec / 0.006) * Math.Exp(-localSec * 20.0) * Math.Min(1.0, (durSec - localSec) / 0.014);
+							val = (Math.Sin(2 * Math.PI * 1318.5 * localSec) * 0.80 + Math.Sin(2 * Math.PI * 2637.0 * localSec) * 0.20) * env;
+						}
+						short pcm = (short)Math.Clamp(Math.Round(val * 14500.0), short.MinValue, short.MaxValue);
+						int off = i * frameBytes;
+						System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(chunk.AsSpan(off, 2), pcm);
+						System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(chunk.AsSpan(off + 2, 2), pcm);
+					}
+					session.PushSpeakerAudio(chunk.AsSpan(0, n * frameBytes));
+					sampleIdx += n;
+				}
+
+				await Task.Delay(8, CancellationToken.None).ConfigureAwait(false);
+			}
+		}, cancel);
+
 	// Sets the effect on both triggers for the duration, then gives them back to the game (or turns them off).
 	public Task<bool> TestTriggersAsync(byte[] effect, TimeSpan duration, CancellationToken cancel = default) =>
 		TestTriggersAsync(effect, effect, duration, cancel);

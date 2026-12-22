@@ -34,7 +34,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/bennytimotius/PureSense/releases/latest">Download Installer (v1.2.7)</a> &bull;
+  <a href="https://github.com/bennytimotius/PureSense/releases/latest">Download Installer (v1.2.8)</a> &bull;
   <a href="#preview">Preview</a> &bull;
   <a href="#why-puresense">Why PureSense?</a> &bull;
   <a href="#features">Features</a> &bull;
@@ -107,7 +107,7 @@ PureSense runs silently in your Windows 11 system tray (~1.5 MB) and transparent
 
 ## Installation
 
-1. Download **PureSense-Setup-1.2.7.exe** from the [Releases](https://github.com/bennytimotius/PureSense/releases/latest) page.
+1. Download **PureSense-Setup-1.2.8.exe** from the [Releases](https://github.com/bennytimotius/PureSense/releases/latest) page.
 2. Run the installer. If **.NET 8 Desktop Runtime**, **usbip-win2**, or **HidHide** is missing, Setup automatically downloads and installs the latest official release via winget (with direct/GitHub Releases fallback) and prompts for a restart when needed.
 3. Turn on your DualSense over Bluetooth &mdash; PureSense bridges it automatically from the system tray.
 
@@ -141,7 +141,7 @@ PureSense is free and open-source (GPL-3.0) and will stay that way. If it made w
 ## Bahasa Indonesia
 
 <p>
-  <a href="https://github.com/bennytimotius/PureSense/releases/latest">Download Installer (v1.2.7)</a> &bull;
+  <a href="https://github.com/bennytimotius/PureSense/releases/latest">Download Installer (v1.2.8)</a> &bull;
   <a href="#preview-bahasa-indonesia">Preview</a> &bull;
   <a href="#kenapa-puresense">Kenapa PureSense?</a> &bull;
   <a href="#fitur-utama">Fitur Utama</a> &bull;
@@ -216,7 +216,7 @@ PureSense jalan di system tray Windows 11 (~1.5 MB) dan bikin Windows serta game
 
 ### Cara Install
 
-1. Download **PureSense-Setup-1.2.7.exe** dari halaman [Releases](https://github.com/bennytimotius/PureSense/releases/latest).
+1. Download **PureSense-Setup-1.2.8.exe** dari halaman [Releases](https://github.com/bennytimotius/PureSense/releases/latest).
 2. Jalankan installer. Kalau **.NET 8 Desktop Runtime**, **usbip-win2**, atau **HidHide** belum terpasang, installer otomatis download &amp; install versi resmi terbaru lewat winget (dengan fallback langsung/GitHub Releases) dan minta restart kalau perlu.
 3. Nyalakan DualSense lewat Bluetooth &mdash; PureSense langsung aktif otomatis dari system tray.
 

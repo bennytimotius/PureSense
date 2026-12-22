@@ -430,7 +430,8 @@ public sealed class SpeakerAudioSender : IDisposable
 		short right = BinaryPrimitives.ReadInt16LittleEndian(f[2..]);
 		if (!Headset)
 		{
-			left = right = SoftClip((left + right) * (0.5 * SpeakerSoftwareGain));
+			double volScale = Volume <= 0 ? 0.0 : Math.Pow(Math.Clamp(Volume, 0.0, 1.0), 0.85);
+			left = right = SoftClip((left + right) * (0.5 * SpeakerSoftwareGain * volScale));
 		}
 		else
 		{

@@ -26,15 +26,18 @@ internal enum IndicatorBrightnessLevel
 internal sealed record ControllerFeedbackOverride(
     IntensityLevel? Vibration = null,
     IntensityLevel? TriggerEffect = null,
-    IndicatorBrightnessLevel? Brightness = null)
+    IndicatorBrightnessLevel? Brightness = null,
+    int? SpeakerVolume = null)
 {
-    public bool HasAnyOverride => Vibration.HasValue || TriggerEffect.HasValue || Brightness.HasValue;
+    public bool HasAnyOverride =>
+        Vibration.HasValue || TriggerEffect.HasValue || Brightness.HasValue || SpeakerVolume.HasValue;
 }
 
 internal readonly record struct EffectiveFeedback(
     IntensityLevel Vibration,
     IntensityLevel TriggerEffect,
-    IndicatorBrightnessLevel Brightness);
+    IndicatorBrightnessLevel Brightness,
+    int SpeakerVolume);
 
 internal sealed record ControllerTargetItem(
     string? HardwareId,
@@ -78,6 +81,12 @@ internal sealed class ControllerSettingsDialog : Form
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromPoint(Point pt, uint dwFlags);
+
+    [DllImport("shcore.dll")]
+    private static extern int GetDpiForMonitor(IntPtr hmonitor, int dpiType, out uint dpiX, out uint dpiY);
+
     private static readonly Color BgColor = Color.FromArgb(15, 20, 34);
     private static readonly Color CardBgColor = Color.FromArgb(21, 28, 47);
     private static readonly Color CardBorderColor = Color.FromArgb(39, 53, 82);
@@ -94,6 +103,17 @@ internal sealed class ControllerSettingsDialog : Form
     private static readonly Color DangerBg = Color.FromArgb(58, 24, 34);
     private static readonly Color DangerBorder = Color.FromArgb(152, 62, 74);
 
+    private sealed class OptionCardRefs
+    {
+        public required CardPanel Card { get; init; }
+        public required Label Title { get; init; }
+        public required Label Subtitle { get; init; }
+        public required Label Badge { get; init; }
+        public required FlatActionButton ResetBtn { get; init; }
+        public required SegmentButton[] Buttons { get; init; }
+        public required int BaseY { get; init; }
+    }
+
     private readonly Func<IReadOnlyList<ControllerTargetItem>> getTargets;
     private readonly Func<EffectiveFeedback> getGlobal;
     private readonly Func<string, ControllerFeedbackOverride?> getOverride;
@@ -101,13 +121,17 @@ internal sealed class ControllerSettingsDialog : Form
     private readonly Action<ControllerTargetItem, IntensityLevel?> onVibrationChanged;
     private readonly Action<ControllerTargetItem, IntensityLevel?> onTriggerChanged;
     private readonly Action<ControllerTargetItem, IndicatorBrightnessLevel?> onBrightnessChanged;
+    private readonly Action<ControllerTargetItem, int?> onSpeakerVolumeChanged;
     private readonly Action<ControllerTargetItem> onResetTarget;
     private readonly Action onResetAllControllers;
     private readonly Action<ControllerTargetItem> onIdentifyTarget;
 
     private ControllerTargetItem selectedTarget;
     private DateTime lastDropdownClosedUtc = DateTime.MinValue;
+    private float dpiScale = 1f;
+    private readonly Point launchCursorPos;
 
+    private readonly Label titleLbl;
     private readonly Label scopeChip;
     private readonly TargetDropdownButton targetDropdown;
     private readonly FlatActionButton identifyBtn;
@@ -118,15 +142,23 @@ internal sealed class ControllerSettingsDialog : Form
     private readonly SegmentButton[] trigButtons = new SegmentButton[4];
     private readonly SegmentButton[] ledButtons = new SegmentButton[3];
 
-    private readonly Label vibBadge;
-    private readonly Label trigBadge;
-    private readonly Label ledBadge;
-    private readonly FlatActionButton vibResetBtn;
-    private readonly FlatActionButton trigResetBtn;
-    private readonly FlatActionButton ledResetBtn;
+    private readonly OptionCardRefs vibCard;
+    private readonly OptionCardRefs trigCard;
+    private readonly OptionCardRefs ledCard;
+
+    private readonly CardPanel spkVolCard;
+    private readonly Label spkVolTitle;
+    private readonly Label spkVolSub;
+    private readonly Label spkVolBadge;
+    private readonly FlatActionButton spkVolResetBtn;
+    private readonly VolumeSlider spkVolSlider;
+    private readonly Label spkVolValueLabel;
 
     private readonly FlatActionButton resetPrimaryBtn;
     private readonly FlatActionButton resetAllControllersBtn;
+    private readonly FlatActionButton doneBtn;
+
+    private int S(float px) => (int)Math.Round(px * dpiScale);
 
     public ControllerSettingsDialog(
         string? initialHardwareId,
@@ -137,6 +169,7 @@ internal sealed class ControllerSettingsDialog : Form
         Action<ControllerTargetItem, IntensityLevel?> onVibrationChanged,
         Action<ControllerTargetItem, IntensityLevel?> onTriggerChanged,
         Action<ControllerTargetItem, IndicatorBrightnessLevel?> onBrightnessChanged,
+        Action<ControllerTargetItem, int?> onSpeakerVolumeChanged,
         Action<ControllerTargetItem> onResetTarget,
         Action onResetAllControllers,
         Action<ControllerTargetItem> onIdentifyTarget)
@@ -148,10 +181,13 @@ internal sealed class ControllerSettingsDialog : Form
         this.onVibrationChanged = onVibrationChanged;
         this.onTriggerChanged = onTriggerChanged;
         this.onBrightnessChanged = onBrightnessChanged;
+        this.onSpeakerVolumeChanged = onSpeakerVolumeChanged;
         this.onResetTarget = onResetTarget;
         this.onResetAllControllers = onResetAllControllers;
         this.onIdentifyTarget = onIdentifyTarget;
 
+        launchCursorPos = Cursor.Position;
+        dpiScale = GetMonitorDpiScale(launchCursorPos);
         selectedTarget = ResolveInitialTarget(initialHardwareId);
 
         Text = AppStrings.CtrlSettingsTitle;
@@ -159,33 +195,31 @@ internal sealed class ControllerSettingsDialog : Form
         MaximizeBox = false;
         MinimizeBox = false;
         ShowInTaskbar = true;
-        StartPosition = FormStartPosition.CenterScreen;
+        StartPosition = FormStartPosition.Manual;
         AutoScaleMode = AutoScaleMode.None;
-        ClientSize = new Size(596, 516);
         BackColor = BgColor;
         ForeColor = TextPrimary;
         Font = new Font("Segoe UI", 9.5f);
         TopMost = true;
 
-        var titleLbl = new Label
+        titleLbl = new Label
         {
             Text = AppStrings.CtrlSettingsTitle,
+            UseMnemonic = false,
             Font = new Font("Segoe UI", 13.5f, FontStyle.Bold),
             ForeColor = TextPrimary,
-            AutoSize = true,
-            Location = new Point(22, 16)
+            AutoSize = true
         };
         Controls.Add(titleLbl);
 
         scopeChip = new Label
         {
             Text = AppStrings.ScopeGlobal,
+            UseMnemonic = false,
             Font = new Font("Segoe UI", 7.5f, FontStyle.Bold),
             ForeColor = CyanAccent,
             BackColor = Color.FromArgb(18, 44, 66),
-            TextAlign = ContentAlignment.MiddleCenter,
-            Size = new Size(128, 22),
-            Location = new Point(ClientSize.Width - 150, 18)
+            TextAlign = ContentAlignment.MiddleCenter
         };
         Controls.Add(scopeChip);
 
@@ -197,7 +231,6 @@ internal sealed class ControllerSettingsDialog : Form
             BackColor = Color.FromArgb(20, 27, 45),
             ForeColor = TextPrimary,
             Font = new Font("Segoe UI", 9.2f),
-            Padding = new Padding(4, 4, 4, 4),
             Renderer = new DarkDropdownRenderer()
         };
         targetMenu.Closed += (_, _) =>
@@ -206,11 +239,7 @@ internal sealed class ControllerSettingsDialog : Form
             targetDropdown!.IsOpen = false;
         };
 
-        targetDropdown = new TargetDropdownButton
-        {
-            Location = new Point(22, 48),
-            Size = new Size(ClientSize.Width - 44, 36)
-        };
+        targetDropdown = new TargetDropdownButton();
         targetDropdown.Click += (_, _) => ToggleTargetDropdown();
         Controls.Add(targetDropdown);
 
@@ -218,8 +247,6 @@ internal sealed class ControllerSettingsDialog : Form
         {
             Text = AppStrings.BtnIdentify,
             IsPrimary = true,
-            Size = new Size(108, 36),
-            Location = new Point(ClientSize.Width - 22 - 108, 48),
             Visible = false
         };
         identifyBtn.Click += async (_, _) =>
@@ -243,9 +270,7 @@ internal sealed class ControllerSettingsDialog : Form
             Text = AppStrings.CtrlSettingsSubGlobal,
             UseMnemonic = false,
             Font = new Font("Segoe UI", 8.6f),
-            ForeColor = TextSecondary,
-            Size = new Size(ClientSize.Width - 44, 22),
-            Location = new Point(22, 91)
+            ForeColor = TextSecondary
         };
         Controls.Add(infoLabel);
 
@@ -264,8 +289,8 @@ internal sealed class ControllerSettingsDialog : Form
             AppStrings.Dim
         };
 
-        (vibBadge, vibResetBtn) = BuildCard(
-            y: 118,
+        vibCard = BuildOptionCard(
+            baseY: 118,
             title: AppStrings.VibrationTitle,
             subtitle: AppStrings.VibrationSub,
             labels: intensityLabels,
@@ -281,8 +306,8 @@ internal sealed class ControllerSettingsDialog : Form
                 RefreshState();
             });
 
-        (trigBadge, trigResetBtn) = BuildCard(
-            y: 226,
+        trigCard = BuildOptionCard(
+            baseY: 226,
             title: AppStrings.TriggerTitle,
             subtitle: AppStrings.TriggerSub,
             labels: intensityLabels,
@@ -298,8 +323,8 @@ internal sealed class ControllerSettingsDialog : Form
                 RefreshState();
             });
 
-        (ledBadge, ledResetBtn) = BuildCard(
-            y: 334,
+        ledCard = BuildOptionCard(
+            baseY: 334,
             title: AppStrings.BrightnessTitle,
             subtitle: AppStrings.BrightnessSub,
             labels: brightnessLabels,
@@ -315,13 +340,75 @@ internal sealed class ControllerSettingsDialog : Form
                 RefreshState();
             });
 
-        int footerY = 460;
+        spkVolCard = new CardPanel();
+        spkVolTitle = new Label
+        {
+            Text = AppStrings.SpeakerVolTitle,
+            BackColor = CardBgColor,
+            UseMnemonic = false,
+            Font = new Font("Segoe UI", 10.2f, FontStyle.Bold),
+            ForeColor = TextPrimary,
+            AutoSize = true
+        };
+        spkVolCard.Controls.Add(spkVolTitle);
+
+        spkVolSub = new Label
+        {
+            Text = AppStrings.SpeakerVolSub,
+            BackColor = CardBgColor,
+            UseMnemonic = false,
+            Font = new Font("Segoe UI", 8.2f),
+            ForeColor = TextSecondary,
+            AutoSize = true
+        };
+        spkVolCard.Controls.Add(spkVolSub);
+
+        spkVolResetBtn = new FlatActionButton
+        {
+            Text = AppStrings.BtnReset,
+            Font = new Font("Segoe UI", 8.2f)
+        };
+        spkVolResetBtn.Click += (_, _) =>
+        {
+            onSpeakerVolumeChanged(selectedTarget, selectedTarget.IsGlobal ? 100 : null);
+            RefreshState();
+        };
+        spkVolCard.Controls.Add(spkVolResetBtn);
+
+        spkVolBadge = new Label
+        {
+            Text = string.Empty,
+            BackColor = CardBgColor,
+            UseMnemonic = false,
+            Font = new Font("Segoe UI", 8.2f, FontStyle.Bold),
+            ForeColor = TextSecondary,
+            TextAlign = ContentAlignment.MiddleRight
+        };
+        spkVolCard.Controls.Add(spkVolBadge);
+
+        spkVolSlider = new VolumeSlider();
+        spkVolSlider.ValueChanged += vol =>
+        {
+            onSpeakerVolumeChanged(selectedTarget, vol);
+            RefreshState();
+        };
+        spkVolCard.Controls.Add(spkVolSlider);
+
+        spkVolValueLabel = new Label
+        {
+            Text = "100%",
+            BackColor = CardBgColor,
+            UseMnemonic = false,
+            Font = new Font("Segoe UI", 9.6f, FontStyle.Bold),
+            ForeColor = CyanAccent,
+            TextAlign = ContentAlignment.MiddleRight
+        };
+        spkVolCard.Controls.Add(spkVolValueLabel);
+        Controls.Add(spkVolCard);
 
         resetPrimaryBtn = new FlatActionButton
         {
-            Text = AppStrings.BtnResetDefaults,
-            Size = new Size(148, 34),
-            Location = new Point(22, footerY)
+            Text = AppStrings.BtnResetDefaults
         };
         resetPrimaryBtn.Click += (_, _) =>
         {
@@ -332,9 +419,7 @@ internal sealed class ControllerSettingsDialog : Form
 
         resetAllControllersBtn = new FlatActionButton
         {
-            Text = AppStrings.BtnResetAllControllers,
-            Size = new Size(216, 34),
-            Location = new Point(180, footerY)
+            Text = AppStrings.BtnResetAllControllers
         };
         resetAllControllersBtn.Click += (_, _) =>
         {
@@ -343,12 +428,10 @@ internal sealed class ControllerSettingsDialog : Form
         };
         Controls.Add(resetAllControllersBtn);
 
-        var doneBtn = new FlatActionButton
+        doneBtn = new FlatActionButton
         {
             Text = AppStrings.BtnDone,
-            IsPrimary = true,
-            Size = new Size(96, 34),
-            Location = new Point(ClientSize.Width - 22 - 96, footerY)
+            IsPrimary = true
         };
         doneBtn.Click += (_, _) => Close();
         Controls.Add(doneBtn);
@@ -358,11 +441,180 @@ internal sealed class ControllerSettingsDialog : Form
 
         Paint += (_, e) =>
         {
-            using var pen = new Pen(DividerColor, 1f);
-            e.Graphics.DrawLine(pen, 22, 446, ClientSize.Width - 22, 446);
+            using var pen = new Pen(DividerColor, Math.Max(1f, dpiScale));
+            int divY = S(554);
+            e.Graphics.DrawLine(pen, S(22), divY, ClientSize.Width - S(22), divY);
         };
 
+        ApplyLayout(dpiScale);
+        CenterOnMonitor(launchCursorPos);
         RefreshState();
+    }
+
+    private float GetMonitorDpiScale(Point screenPt)
+    {
+        try
+        {
+            IntPtr mon = MonitorFromPoint(screenPt, 2);
+            if (mon != IntPtr.Zero && GetDpiForMonitor(mon, 0, out uint dpiX, out _) == 0 && dpiX >= 96)
+            {
+                return dpiX / 96f;
+            }
+        }
+        catch { }
+        return DeviceDpi >= 96 ? DeviceDpi / 96f : 1f;
+    }
+
+    private void CenterOnMonitor(Point pt)
+    {
+        Rectangle wa = Screen.FromPoint(pt).WorkingArea;
+        int x = wa.Left + Math.Max(0, (wa.Width - Width) / 2);
+        int y = wa.Top + Math.Max(0, (wa.Height - Height) / 2);
+        Location = new Point(x, y);
+    }
+
+    private void ApplyLayout(float scale)
+    {
+        dpiScale = Math.Max(1f, scale);
+        SuspendLayout();
+
+        int clientW = S(596);
+        int clientH = S(624);
+        Rectangle wa = Screen.FromPoint(IsHandleCreated ? Location : launchCursorPos).WorkingArea;
+        if (clientH > wa.Height - S(48))
+        {
+            AutoScroll = true;
+            AutoScrollMinSize = new Size(clientW, clientH);
+            ClientSize = new Size(clientW + SystemInformation.VerticalScrollBarWidth, Math.Max(S(360), wa.Height - S(64)));
+        }
+        else
+        {
+            AutoScroll = false;
+            AutoScrollMinSize = Size.Empty;
+            ClientSize = new Size(clientW, clientH);
+        }
+
+        int padX = S(22);
+        int innerW = clientW - (padX * 2);
+
+        titleLbl.Location = new Point(padX, S(16));
+
+        scopeChip.Size = new Size(S(134), S(24));
+        scopeChip.Location = new Point(clientW - padX - scopeChip.Width, S(18));
+
+        targetMenu.Padding = new Padding(S(4));
+        targetDropdown.Location = new Point(padX, S(48));
+        targetDropdown.Height = S(36);
+
+        identifyBtn.Size = new Size(S(112), S(36));
+        identifyBtn.Location = new Point(clientW - padX - identifyBtn.Width, S(48));
+
+        infoLabel.Location = new Point(padX, S(91));
+        infoLabel.Size = new Size(innerW, S(22));
+
+        LayoutOptionCard(vibCard, padX, innerW);
+        LayoutOptionCard(trigCard, padX, innerW);
+        LayoutOptionCard(ledCard, padX, innerW);
+
+        spkVolCard.Location = new Point(padX, S(442));
+        spkVolCard.Size = new Size(innerW, S(96));
+        spkVolTitle.Location = new Point(S(16), S(10));
+        spkVolSub.Location = new Point(S(16), S(30));
+        spkVolResetBtn.Size = new Size(S(66), S(24));
+        spkVolResetBtn.Location = new Point(spkVolCard.Width - S(16) - spkVolResetBtn.Width, S(12));
+        spkVolBadge.Size = new Size(S(154), S(22));
+        spkVolBadge.Location = new Point(spkVolResetBtn.Left - spkVolBadge.Width - S(8), S(13));
+
+        int spkInnerLeft = S(16);
+        int valW = S(58);
+        int sliderW = spkVolCard.Width - (spkInnerLeft * 2) - valW - S(10);
+        spkVolSlider.Location = new Point(spkInnerLeft, S(52));
+        spkVolSlider.Size = new Size(sliderW, S(32));
+        spkVolValueLabel.Location = new Point(spkVolCard.Width - spkInnerLeft - valW, S(52));
+        spkVolValueLabel.Size = new Size(valW, S(32));
+
+        int footerY = S(568);
+        resetPrimaryBtn.Size = new Size(S(154), S(34));
+        resetPrimaryBtn.Location = new Point(padX, footerY);
+
+        resetAllControllersBtn.Size = new Size(S(222), S(34));
+        resetAllControllersBtn.Location = new Point(resetPrimaryBtn.Right + S(10), footerY);
+
+        doneBtn.Size = new Size(S(96), S(34));
+        doneBtn.Location = new Point(clientW - padX - doneBtn.Width, footerY);
+
+        ResumeLayout(true);
+    }
+
+    private void LayoutOptionCard(OptionCardRefs r, int padX, int cardW)
+    {
+        r.Card.Location = new Point(padX, S(r.BaseY));
+        r.Card.Size = new Size(cardW, S(96));
+        r.Title.Location = new Point(S(16), S(10));
+        r.Subtitle.Location = new Point(S(16), S(30));
+        r.ResetBtn.Size = new Size(S(66), S(24));
+        r.ResetBtn.Location = new Point(cardW - S(16) - r.ResetBtn.Width, S(12));
+        r.Badge.Size = new Size(S(154), S(22));
+        r.Badge.Location = new Point(r.ResetBtn.Left - r.Badge.Width - S(8), S(13));
+
+        int count = r.Buttons.Length;
+        int gap = S(8);
+        int innerLeft = S(16);
+        int totalW = cardW - (innerLeft * 2);
+        int[] widths = new int[count];
+
+        if (count == 4)
+        {
+            int firstW = S(156);
+            int rem = totalW - firstW - (gap * 3);
+            int each = rem / 3;
+            widths[0] = firstW;
+            widths[1] = each;
+            widths[2] = each;
+            widths[3] = rem - (each * 2);
+        }
+        else
+        {
+            int firstW = S(188);
+            int rem = totalW - firstW - (gap * 2);
+            int each = rem / 2;
+            widths[0] = firstW;
+            widths[1] = each;
+            widths[2] = rem - each;
+        }
+
+        int curX = innerLeft;
+        int btnY = S(52);
+        int btnH = S(32);
+        for (int i = 0; i < count; i++)
+        {
+            r.Buttons[i].Location = new Point(curX, btnY);
+            r.Buttons[i].Size = new Size(widths[i], btnH);
+            curX += widths[i] + gap;
+        }
+    }
+
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        float actualScale = DeviceDpi >= 96 ? DeviceDpi / 96f : dpiScale;
+        if (Math.Abs(actualScale - dpiScale) > 0.02f)
+        {
+            ApplyLayout(actualScale);
+            RefreshState();
+        }
+        CenterOnMonitor(launchCursorPos);
+    }
+
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
+    {
+        base.OnDpiChanged(e);
+        if (e.DeviceDpiNew >= 96)
+        {
+            ApplyLayout(e.DeviceDpiNew / 96f);
+            RefreshState();
+            Invalidate(true);
+        }
     }
 
     private ControllerTargetItem MakeGlobalTarget() =>
@@ -410,17 +662,19 @@ internal sealed class ControllerSettingsDialog : Form
         }
 
         targetMenu.Items.Clear();
-        int itemWidth = targetDropdown.Width - 10;
+        int itemWidth = targetDropdown.Width - S(10);
+        int rowH = S(32);
+        int sepH = S(7);
 
         ControllerTargetItem globalTarget = MakeGlobalTarget();
         int customCount = getOverrideCount();
         string globalBadge = customCount > 0 ? AppStrings.TargetCustomCount(customCount) : string.Empty;
-        targetMenu.Items.Add(CreateTargetMenuItem(globalTarget, globalBadge, selectedTarget.IsGlobal, itemWidth));
+        targetMenu.Items.Add(CreateTargetMenuItem(globalTarget, globalBadge, selectedTarget.IsGlobal, itemWidth, rowH));
 
         var sep = new ToolStripSeparator
         {
             AutoSize = false,
-            Size = new Size(itemWidth, 7)
+            Size = new Size(itemWidth, sepH)
         };
         targetMenu.Items.Add(sep);
 
@@ -431,7 +685,7 @@ internal sealed class ControllerSettingsDialog : Form
             {
                 Enabled = false,
                 AutoSize = false,
-                Size = new Size(itemWidth, 32),
+                Size = new Size(itemWidth, rowH),
                 ForeColor = TextSecondary
             };
             targetMenu.Items.Add(emptyItem);
@@ -445,23 +699,24 @@ internal sealed class ControllerSettingsDialog : Form
                     string.Equals(selectedTarget.HardwareId, t.HardwareId, StringComparison.OrdinalIgnoreCase);
                 bool hasOv = !string.IsNullOrEmpty(t.HardwareId) && (getOverride(t.HardwareId!)?.HasAnyOverride ?? false);
                 string badge = hasOv ? AppStrings.BadgeCustom : string.Empty;
-                targetMenu.Items.Add(CreateTargetMenuItem(t, badge, isSel, itemWidth));
+                targetMenu.Items.Add(CreateTargetMenuItem(t, badge, isSel, itemWidth, rowH));
                 rowCount++;
             }
         }
 
-        int totalHeight = 10 + (rowCount * 32) + 7;
+        int totalHeight = S(10) + (rowCount * rowH) + sepH;
         targetMenu.Size = new Size(targetDropdown.Width, totalHeight);
 
         targetDropdown.IsOpen = true;
-        targetMenu.Show(targetDropdown, new Point(0, targetDropdown.Height + 3));
+        targetMenu.Show(targetDropdown, new Point(0, targetDropdown.Height + S(3)));
     }
-    private ToolStripMenuItem CreateTargetMenuItem(ControllerTargetItem item, string rightBadge, bool isSelected, int width)
+
+    private ToolStripMenuItem CreateTargetMenuItem(ControllerTargetItem item, string rightBadge, bool isSelected, int width, int height)
     {
         var mi = new ToolStripMenuItem(item.DisplayName)
         {
             AutoSize = false,
-            Size = new Size(width, 32),
+            Size = new Size(width, height),
             Tag = new TargetMenuItemTag(item.IsGlobal, isSelected, rightBadge)
         };
         mi.Click += (_, _) =>
@@ -488,8 +743,8 @@ internal sealed class ControllerSettingsDialog : Form
         base.Dispose(disposing);
     }
 
-    private (Label badge, FlatActionButton resetBtn) BuildCard(
-        int y,
+    private OptionCardRefs BuildOptionCard(
+        int baseY,
         string title,
         string subtitle,
         string[] labels,
@@ -497,37 +752,33 @@ internal sealed class ControllerSettingsDialog : Form
         Action<int> onSelect,
         Action onReset)
     {
-        var card = new CardPanel
-        {
-            Location = new Point(22, y),
-            Size = new Size(ClientSize.Width - 44, 96)
-        };
+        var card = new CardPanel();
 
         var lblTitle = new Label
         {
             Text = title,
+            BackColor = CardBgColor,
+            UseMnemonic = false,
             Font = new Font("Segoe UI", 10.2f, FontStyle.Bold),
             ForeColor = TextPrimary,
-            AutoSize = true,
-            Location = new Point(16, 11)
+            AutoSize = true
         };
         card.Controls.Add(lblTitle);
 
         var lblSub = new Label
         {
             Text = subtitle,
+            BackColor = CardBgColor,
+            UseMnemonic = false,
             Font = new Font("Segoe UI", 8.2f),
             ForeColor = TextSecondary,
-            AutoSize = true,
-            Location = new Point(16, 30)
+            AutoSize = true
         };
         card.Controls.Add(lblSub);
 
         var resetBtn = new FlatActionButton
         {
             Text = AppStrings.BtnReset,
-            Size = new Size(64, 24),
-            Location = new Point(card.Width - 16 - 64, 12),
             Font = new Font("Segoe UI", 8.2f)
         };
         resetBtn.Click += (_, _) => onReset();
@@ -536,58 +787,37 @@ internal sealed class ControllerSettingsDialog : Form
         var badge = new Label
         {
             Text = string.Empty,
+            BackColor = CardBgColor,
+            UseMnemonic = false,
             Font = new Font("Segoe UI", 8.2f, FontStyle.Bold),
             ForeColor = TextSecondary,
-            TextAlign = ContentAlignment.MiddleRight,
-            Size = new Size(150, 22),
-            Location = new Point(resetBtn.Left - 158, 13)
+            TextAlign = ContentAlignment.MiddleRight
         };
         card.Controls.Add(badge);
 
-        int count = labels.Length;
-        int gap = 8;
-        int innerLeft = 16;
-        int totalW = card.Width - (innerLeft * 2);
-
-        int[] widths = new int[count];
-        if (count == 4)
-        {
-            int firstW = 152;
-            int rem = totalW - firstW - (gap * 3);
-            int each = rem / 3;
-            widths[0] = firstW;
-            widths[1] = each;
-            widths[2] = each;
-            widths[3] = rem - (each * 2);
-        }
-        else
-        {
-            int firstW = 186;
-            int rem = totalW - firstW - (gap * 2);
-            int each = rem / 2;
-            widths[0] = firstW;
-            widths[1] = each;
-            widths[2] = rem - each;
-        }
-
-        int curX = innerLeft;
-        for (int i = 0; i < count; i++)
+        for (int i = 0; i < labels.Length; i++)
         {
             int idx = i;
             var btn = new SegmentButton
             {
-                Text = labels[i],
-                Location = new Point(curX, 52),
-                Size = new Size(widths[i], 32)
+                Text = labels[i]
             };
             btn.Click += (_, _) => onSelect(idx);
             buttons[i] = btn;
             card.Controls.Add(btn);
-            curX += widths[i] + gap;
         }
 
         Controls.Add(card);
-        return (badge, resetBtn);
+        return new OptionCardRefs
+        {
+            Card = card,
+            Title = lblTitle,
+            Subtitle = lblSub,
+            Badge = badge,
+            ResetBtn = resetBtn,
+            Buttons = buttons,
+            BaseY = baseY
+        };
     }
 
     private void RefreshState()
@@ -602,10 +832,14 @@ internal sealed class ControllerSettingsDialog : Form
         IntensityLevel activeVib = isPerController ? (ov?.Vibration ?? global.Vibration) : global.Vibration;
         IntensityLevel activeTrig = isPerController ? (ov?.TriggerEffect ?? global.TriggerEffect) : global.TriggerEffect;
         IndicatorBrightnessLevel activeLed = isPerController ? (ov?.Brightness ?? global.Brightness) : global.Brightness;
+        int activeSpkVol = Math.Clamp(isPerController ? (ov?.SpeakerVolume ?? global.SpeakerVolume) : global.SpeakerVolume, 0, 100);
 
         for (int i = 0; i < vibButtons.Length; i++) vibButtons[i].IsSelected = i == (int)activeVib;
         for (int i = 0; i < trigButtons.Length; i++) trigButtons[i].IsSelected = i == (int)activeTrig;
         for (int i = 0; i < ledButtons.Length; i++) ledButtons[i].IsSelected = i == (int)activeLed;
+        spkVolSlider.SetValueSilent(activeSpkVol);
+        spkVolValueLabel.Text = $"{activeSpkVol}%";
+        spkVolValueLabel.ForeColor = activeSpkVol > 0 ? CyanAccent : TextSecondary;
 
         Text = isPerController
             ? AppStrings.CtrlSettingsTitleFor(selectedTarget.DisplayName)
@@ -613,8 +847,10 @@ internal sealed class ControllerSettingsDialog : Form
 
         scopeChip.Text = isPerController ? AppStrings.ScopePerController : AppStrings.ScopeGlobal;
 
+        int padX = S(22);
+        int innerW = S(596) - (padX * 2);
         identifyBtn.Visible = isPerController;
-        targetDropdown.Width = isPerController ? (ClientSize.Width - 44 - 116) : (ClientSize.Width - 44);
+        targetDropdown.Width = isPerController ? (innerW - identifyBtn.Width - S(8)) : innerW;
         targetDropdown.TargetText = isPerController ? selectedTarget.DisplayName : AppStrings.TargetAllControllers;
         targetDropdown.IsGlobalTarget = !isPerController;
         if (isPerController)
@@ -628,9 +864,10 @@ internal sealed class ControllerSettingsDialog : Form
 
         if (isPerController)
         {
-            ApplyRowState(vibBadge, vibResetBtn, ov?.Vibration.HasValue == true, AppStrings.BadgeCustom, AppStrings.BadgeUsingGlobal);
-            ApplyRowState(trigBadge, trigResetBtn, ov?.TriggerEffect.HasValue == true, AppStrings.BadgeCustom, AppStrings.BadgeUsingGlobal);
-            ApplyRowState(ledBadge, ledResetBtn, ov?.Brightness.HasValue == true, AppStrings.BadgeCustom, AppStrings.BadgeUsingGlobal);
+            ApplyRowState(vibCard.Badge, vibCard.ResetBtn, ov?.Vibration.HasValue == true, AppStrings.BadgeCustom, AppStrings.BadgeUsingGlobal);
+            ApplyRowState(trigCard.Badge, trigCard.ResetBtn, ov?.TriggerEffect.HasValue == true, AppStrings.BadgeCustom, AppStrings.BadgeUsingGlobal);
+            ApplyRowState(ledCard.Badge, ledCard.ResetBtn, ov?.Brightness.HasValue == true, AppStrings.BadgeCustom, AppStrings.BadgeUsingGlobal);
+            ApplyRowState(spkVolBadge, spkVolResetBtn, ov?.SpeakerVolume.HasValue == true, AppStrings.BadgeCustom, AppStrings.BadgeUsingGlobal);
 
             infoLabel.Text = AppStrings.CtrlSettingsSubPer;
             resetPrimaryBtn.Text = AppStrings.BtnResetToGlobal;
@@ -639,9 +876,10 @@ internal sealed class ControllerSettingsDialog : Form
         }
         else
         {
-            ApplyRowState(vibBadge, vibResetBtn, global.Vibration != IntensityLevel.Strong, AppStrings.BadgeModified, AppStrings.BadgePs5Default);
-            ApplyRowState(trigBadge, trigResetBtn, global.TriggerEffect != IntensityLevel.Strong, AppStrings.BadgeModified, AppStrings.BadgePs5Default);
-            ApplyRowState(ledBadge, ledResetBtn, global.Brightness != IndicatorBrightnessLevel.Bright, AppStrings.BadgeModified, AppStrings.BadgePs5Default);
+            ApplyRowState(vibCard.Badge, vibCard.ResetBtn, global.Vibration != IntensityLevel.Strong, AppStrings.BadgeModified, AppStrings.BadgePs5Default);
+            ApplyRowState(trigCard.Badge, trigCard.ResetBtn, global.TriggerEffect != IntensityLevel.Strong, AppStrings.BadgeModified, AppStrings.BadgePs5Default);
+            ApplyRowState(ledCard.Badge, ledCard.ResetBtn, global.Brightness != IndicatorBrightnessLevel.Bright, AppStrings.BadgeModified, AppStrings.BadgePs5Default);
+            ApplyRowState(spkVolBadge, spkVolResetBtn, global.SpeakerVolume != 100, AppStrings.BadgeModified, AppStrings.BadgePs5Default);
 
             infoLabel.Text = overrideCount > 0
                 ? AppStrings.CtrlSettingsSubGlobalCustom(overrideCount)
@@ -650,7 +888,8 @@ internal sealed class ControllerSettingsDialog : Form
             bool globalModified =
                 global.Vibration != IntensityLevel.Strong ||
                 global.TriggerEffect != IntensityLevel.Strong ||
-                global.Brightness != IndicatorBrightnessLevel.Bright;
+                global.Brightness != IndicatorBrightnessLevel.Bright ||
+                global.SpeakerVolume != 100;
             resetPrimaryBtn.Text = AppStrings.BtnResetDefaults;
             resetPrimaryBtn.Enabled = globalModified;
 
@@ -672,7 +911,8 @@ internal sealed class ControllerSettingsDialog : Form
 
     private static GraphicsPath CreateRoundedPath(Rectangle rect, int radius)
     {
-        int d = radius * 2;
+        int r = Math.Max(1, Math.Min(radius, Math.Min(rect.Width, rect.Height) / 2));
+        int d = r * 2;
         var path = new GraphicsPath();
         path.AddArc(rect.X, rect.Y, d, d, 180, 90);
         path.AddArc(rect.Right - d, rect.Y, d, d, 270, 90);
@@ -680,6 +920,191 @@ internal sealed class ControllerSettingsDialog : Form
         path.AddArc(rect.X, rect.Bottom - d, d, d, 90, 90);
         path.CloseFigure();
         return path;
+    }
+
+    private sealed class VolumeSlider : Control
+    {
+        private const int Step = 10;
+
+        private int value = 100;
+        private bool dragging;
+        private bool hovered;
+
+        public event Action<int>? ValueChanged;
+
+        public VolumeSlider()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
+            Cursor = Cursors.Hand;
+            TabStop = true;
+        }
+
+        private float Scale => DeviceDpi >= 96 ? DeviceDpi / 96f : 1f;
+        private int Sc(float px) => (int)Math.Round(px * Scale);
+
+        public void SetValueSilent(int next)
+        {
+            int snapped = Snap(next);
+            if (value != snapped)
+            {
+                value = snapped;
+                Invalidate();
+            }
+        }
+
+        private static int Snap(int raw) =>
+            Math.Clamp((int)Math.Round(raw / (double)Step) * Step, 0, 100);
+
+        private void ApplyUserValue(int next)
+        {
+            int snapped = Snap(next);
+            if (value != snapped)
+            {
+                value = snapped;
+                Invalidate();
+                ValueChanged?.Invoke(value);
+            }
+        }
+
+        private void UpdateFromX(int x)
+        {
+            int trackPad = Sc(12);
+            int usable = Math.Max(1, Width - (trackPad * 2));
+            double ratio = Math.Clamp((x - trackPad) / (double)usable, 0.0, 1.0);
+            ApplyUserValue((int)Math.Round(ratio * 100.0));
+        }
+
+        protected override bool IsInputKey(Keys keyData) =>
+            keyData is Keys.Left or Keys.Right or Keys.Up or Keys.Down or Keys.Home or Keys.End || base.IsInputKey(keyData);
+
+        protected override void OnMouseEnter(EventArgs e) { hovered = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hovered = false; Invalidate(); base.OnMouseLeave(e); }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                Focus();
+                dragging = true;
+                UpdateFromX(e.X);
+            }
+            base.OnMouseDown(e);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            if (dragging) UpdateFromX(e.X);
+            base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                dragging = false;
+                Invalidate();
+            }
+            base.OnMouseUp(e);
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            if (e.Delta != 0)
+            {
+                ApplyUserValue(value + (e.Delta > 0 ? Step : -Step));
+            }
+            base.OnMouseWheel(e);
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            switch (e.KeyCode)
+            {
+                case Keys.Left:
+                case Keys.Down:
+                    ApplyUserValue(value - Step);
+                    e.Handled = true;
+                    break;
+                case Keys.Right:
+                case Keys.Up:
+                    ApplyUserValue(value + Step);
+                    e.Handled = true;
+                    break;
+                case Keys.Home:
+                    ApplyUserValue(0);
+                    e.Handled = true;
+                    break;
+                case Keys.End:
+                    ApplyUserValue(100);
+                    e.Handled = true;
+                    break;
+            }
+            base.OnKeyDown(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(CardBgColor);
+
+            float s = Scale;
+            int trackPad = Sc(12);
+            int usable = Math.Max(1, Width - (trackPad * 2));
+            int cy = Height / 2;
+            int trackH = Math.Max(4, Sc(6));
+            int trackY = cy - (trackH / 2);
+            int trackRad = Math.Max(2, trackH / 2);
+
+            var trackRect = new Rectangle(trackPad, trackY, usable, trackH);
+            using (var trackPath = CreateRoundedPath(trackRect, trackRad))
+            using (var trackBrush = new SolidBrush(PillBg))
+            using (var trackPen = new Pen(PillBorder, Math.Max(1f, s)))
+            {
+                g.FillPath(trackBrush, trackPath);
+                g.DrawPath(trackPen, trackPath);
+            }
+
+            float tickSz = Math.Max(2f, 2.5f * s);
+            float tickY = cy + Sc(8);
+            for (int i = 0; i <= 10; i++)
+            {
+                int tx = trackPad + (int)Math.Round((usable * i) / 10.0);
+                bool activeTick = (i * 10) <= value && value > 0;
+                using var tickBrush = new SolidBrush(activeTick ? Color.FromArgb(110, 100, 220, 255) : Color.FromArgb(65, 92, 128));
+                g.FillEllipse(tickBrush, tx - (tickSz / 2f), tickY, tickSz, tickSz);
+            }
+
+            int thumbX = trackPad + (int)Math.Round((usable * value) / 100.0);
+            int fillW = thumbX - trackPad;
+            if (fillW > trackRad)
+            {
+                var fillRect = new Rectangle(trackPad, trackY, fillW, trackH);
+                using var fillPath = CreateRoundedPath(fillRect, trackRad);
+                using var fillBrush = new SolidBrush(CyanAccent);
+                g.FillPath(fillBrush, fillPath);
+            }
+
+            int thumbR = (dragging || hovered) ? Sc(8) : Sc(7);
+            if (dragging || hovered)
+            {
+                int glowPad = Sc(3);
+                using var glowBrush = new SolidBrush(Color.FromArgb(55, 100, 220, 255));
+                g.FillEllipse(glowBrush, thumbX - thumbR - glowPad, cy - thumbR - glowPad, (thumbR + glowPad) * 2, (thumbR + glowPad) * 2);
+            }
+
+            var thumbRect = new Rectangle(thumbX - thumbR, cy - thumbR, thumbR * 2, thumbR * 2);
+            using (var thumbFill = new SolidBrush(value > 0 ? PillSelectedBg : PillBg))
+            using (var thumbPen = new Pen(value > 0 ? CyanAccent : TextSecondary, 2f * s))
+            {
+                g.FillEllipse(thumbFill, thumbRect);
+                g.DrawEllipse(thumbPen, thumbRect);
+            }
+
+            int coreR = Math.Max(2, Sc(2));
+            using var coreBrush = new SolidBrush(value > 0 ? TextPrimary : TextSecondary);
+            g.FillEllipse(coreBrush, thumbX - coreR, cy - coreR, coreR * 2, coreR * 2);
+        }
     }
 
     private sealed record TargetMenuItemTag(bool IsGlobal, bool IsSelected, string RightBadge);
@@ -732,54 +1157,61 @@ internal sealed class ControllerSettingsDialog : Form
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.Clear(Parent?.BackColor ?? BgColor);
 
+            float s = DeviceDpi >= 96 ? DeviceDpi / 96f : 1f;
+            int Sc(float v) => (int)Math.Round(v * s);
+
             var rect = new Rectangle(0, 0, Width - 1, Height - 1);
             Color fill = (hovered || isOpen) ? PillHoverBg : CardBgColor;
             Color border = (hovered || isOpen) ? CyanAccent : CardBorderColor;
 
-            using var path = CreateRoundedPath(rect, 8);
+            using var path = CreateRoundedPath(rect, Sc(8));
             using var bgBrush = new SolidBrush(fill);
-            using var borderPen = new Pen(border, 1.15f);
+            using var borderPen = new Pen(border, 1.15f * s);
             g.FillPath(bgBrush, path);
             g.DrawPath(borderPen, path);
 
             Color dotColor = isGlobalTarget ? CyanAccent : GreenAccent;
+            int dotSz = Sc(8);
             using var dotBrush = new SolidBrush(dotColor);
-            g.FillEllipse(dotBrush, 14, (Height - 8) / 2, 8, 8);
+            g.FillEllipse(dotBrush, Sc(14), (Height - dotSz) / 2, dotSz, dotSz);
 
-            int rightLimit = Width - 34;
+            int rightLimit = Width - Sc(34);
             if (!string.IsNullOrEmpty(statusPillText))
             {
                 using var badgeFont = new Font("Segoe UI", 7.8f, FontStyle.Bold);
-                Size pillSz = TextRenderer.MeasureText(statusPillText, badgeFont);
-                int pillW = pillSz.Width + 10;
-                int pillH = 20;
-                var pillRect = new Rectangle(rightLimit - pillW - 6, (Height - pillH) / 2, pillW, pillH);
-                using var pillPath = CreateRoundedPath(pillRect, 5);
+                Size pillSz = TextRenderer.MeasureText(g, statusPillText, badgeFont, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding);
+                int pillW = pillSz.Width + Sc(12);
+                int pillH = Sc(20);
+                var pillRect = new Rectangle(rightLimit - pillW - Sc(6), (Height - pillH) / 2, pillW, pillH);
+                using var pillPath = CreateRoundedPath(pillRect, Sc(5));
                 using var pillFill = new SolidBrush(Color.FromArgb(18, 46, 68));
                 g.FillPath(pillFill, pillPath);
                 TextRenderer.DrawText(g, statusPillText, badgeFont, pillRect, CyanAccent,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-                rightLimit = pillRect.Left - 8;
+                rightLimit = pillRect.Left - Sc(8);
             }
 
-            var textRect = new Rectangle(30, 0, Math.Max(40, rightLimit - 30), Height);
+            int textLeft = Sc(30);
+            var textRect = new Rectangle(textLeft, 0, Math.Max(Sc(40), rightLimit - textLeft), Height);
             TextRenderer.DrawText(g, targetText, Font, textRect, TextPrimary,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
 
-            int cx = Width - 19;
+            int cx = Width - Sc(19);
             int cy = Height / 2;
-            using var chevPen = new Pen((hovered || isOpen) ? CyanAccent : TextSecondary, 1.7f)
+            int dx = Sc(4);
+            int dy = Sc(2);
+            using var chevPen = new Pen((hovered || isOpen) ? CyanAccent : TextSecondary, 1.7f * s)
             {
                 StartCap = LineCap.Round,
                 EndCap = LineCap.Round
             };
             if (isOpen)
             {
-                g.DrawLines(chevPen, new[] { new Point(cx - 4, cy + 2), new Point(cx, cy - 2), new Point(cx + 4, cy + 2) });
+                g.DrawLines(chevPen, new[] { new Point(cx - dx, cy + dy), new Point(cx, cy - dy), new Point(cx + dx, cy + dy) });
             }
             else
             {
-                g.DrawLines(chevPen, new[] { new Point(cx - 4, cy - 2), new Point(cx, cy + 2), new Point(cx + 4, cy - 2) });
+                g.DrawLines(chevPen, new[] { new Point(cx - dx, cy - dy), new Point(cx, cy + dy), new Point(cx + dx, cy - dy) });
             }
         }
     }
@@ -787,6 +1219,9 @@ internal sealed class ControllerSettingsDialog : Form
     private sealed class DarkDropdownRenderer : ToolStripProfessionalRenderer
     {
         public DarkDropdownRenderer() : base(new DarkDropdownColorTable()) { }
+
+        private static float GetScale(ToolStrip? ts) =>
+            (ts != null && ts.DeviceDpi >= 96) ? ts.DeviceDpi / 96f : 1f;
 
         protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
         {
@@ -796,29 +1231,34 @@ internal sealed class ControllerSettingsDialog : Form
 
         protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
         {
+            float s = GetScale(e.ToolStrip);
             var r = new Rectangle(0, 0, e.AffectedBounds.Width - 1, e.AffectedBounds.Height - 1);
-            using var pen = new Pen(Color.FromArgb(52, 70, 108), 1f);
+            using var pen = new Pen(Color.FromArgb(52, 70, 108), Math.Max(1f, s));
             e.Graphics.DrawRectangle(pen, r);
         }
 
         protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
         {
+            float s = GetScale(e.ToolStrip);
+            int pad = (int)Math.Round(10 * s);
             int y = e.Item.Height / 2;
-            using var pen = new Pen(DividerColor, 1f);
-            e.Graphics.DrawLine(pen, 10, y, e.Item.Width - 10, y);
+            using var pen = new Pen(DividerColor, Math.Max(1f, s));
+            e.Graphics.DrawLine(pen, pad, y, e.Item.Width - pad, y);
         }
 
         protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
         {
+            float s = GetScale(e.ToolStrip);
+            int Sc(float v) => (int)Math.Round(v * s);
             var tag = e.Item.Tag as TargetMenuItemTag;
             bool isSel = tag?.IsSelected == true;
-            var rect = new Rectangle(3, 1, e.Item.Width - 6, e.Item.Height - 2);
+            var rect = new Rectangle(Sc(3), Sc(1), e.Item.Width - Sc(6), e.Item.Height - Sc(2));
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
 
             if (e.Item.Enabled && (e.Item.Selected || isSel))
             {
                 Color fill = e.Item.Selected ? PillHoverBg : PillSelectedBg;
-                using var path = CreateRoundedPath(rect, 6);
+                using var path = CreateRoundedPath(rect, Sc(6));
                 using var brush = new SolidBrush(fill);
                 e.Graphics.FillPath(brush, path);
             }
@@ -826,49 +1266,53 @@ internal sealed class ControllerSettingsDialog : Form
 
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
         {
+            float s = GetScale(e.ToolStrip);
+            int Sc(float v) => (int)Math.Round(v * s);
             var tag = e.Item.Tag as TargetMenuItemTag;
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
 
             if (tag == null)
             {
-                var r = new Rectangle(14, 0, e.Item.Width - 28, e.Item.Height);
+                var r = new Rectangle(Sc(14), 0, e.Item.Width - Sc(28), e.Item.Height);
                 TextRenderer.DrawText(g, e.Text, e.TextFont, r, TextSecondary,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
                 return;
             }
 
             Color dotColor = tag.IsGlobal ? CyanAccent : GreenAccent;
+            int dotSz = Sc(7);
             using var dotBrush = new SolidBrush(dotColor);
-            g.FillEllipse(dotBrush, 14, (e.Item.Height - 7) / 2, 7, 7);
+            g.FillEllipse(dotBrush, Sc(14), (e.Item.Height - dotSz) / 2, dotSz, dotSz);
 
-            int rightLimit = e.Item.Width - 14;
+            int rightLimit = e.Item.Width - Sc(14);
             if (tag.IsSelected)
             {
-                using var checkPen = new Pen(CyanAccent, 1.8f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-                int cx = rightLimit - 8;
+                using var checkPen = new Pen(CyanAccent, 1.8f * s) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                int cx = rightLimit - Sc(8);
                 int cy = e.Item.Height / 2;
                 g.DrawLines(checkPen, new[]
                 {
-                    new Point(cx - 4, cy),
-                    new Point(cx - 1, cy + 3),
-                    new Point(cx + 5, cy - 3)
+                    new Point(cx - Sc(4), cy),
+                    new Point(cx - Sc(1), cy + Sc(3)),
+                    new Point(cx + Sc(5), cy - Sc(3))
                 });
-                rightLimit -= 22;
+                rightLimit -= Sc(22);
             }
 
             if (!string.IsNullOrEmpty(tag.RightBadge))
             {
                 using var badgeFont = new Font("Segoe UI", 7.8f, FontStyle.Bold);
-                Size sz = TextRenderer.MeasureText(tag.RightBadge, badgeFont);
-                var badgeRect = new Rectangle(rightLimit - sz.Width - 4, 0, sz.Width + 4, e.Item.Height);
+                Size sz = TextRenderer.MeasureText(g, tag.RightBadge, badgeFont, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding);
+                var badgeRect = new Rectangle(rightLimit - sz.Width - Sc(6), 0, sz.Width + Sc(6), e.Item.Height);
                 TextRenderer.DrawText(g, tag.RightBadge, badgeFont, badgeRect, CyanAccent,
                     TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-                rightLimit = badgeRect.Left - 8;
+                rightLimit = badgeRect.Left - Sc(8);
             }
 
             using var itemFont = new Font("Segoe UI", 9.1f, tag.IsSelected ? FontStyle.Bold : FontStyle.Regular);
-            var textRect = new Rectangle(28, 0, Math.Max(40, rightLimit - 28), e.Item.Height);
+            int textLeft = Sc(28);
+            var textRect = new Rectangle(textLeft, 0, Math.Max(Sc(40), rightLimit - textLeft), e.Item.Height);
             TextRenderer.DrawText(g, e.Text, itemFont, textRect, tag.IsSelected ? TextPrimary : Color.FromArgb(220, 228, 244),
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
         }
@@ -895,11 +1339,12 @@ internal sealed class ControllerSettingsDialog : Form
 
         protected override void OnPaint(PaintEventArgs e)
         {
+            float s = DeviceDpi >= 96 ? DeviceDpi / 96f : 1f;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             var rect = new Rectangle(0, 0, Width - 1, Height - 1);
-            using var path = CreateRoundedPath(rect, 10);
+            using var path = CreateRoundedPath(rect, (int)Math.Round(10 * s));
             using var fill = new SolidBrush(CardBgColor);
-            using var border = new Pen(CardBorderColor, 1f);
+            using var border = new Pen(CardBorderColor, Math.Max(1f, s));
             e.Graphics.FillPath(fill, path);
             e.Graphics.DrawPath(border, path);
         }
@@ -935,6 +1380,7 @@ internal sealed class ControllerSettingsDialog : Form
 
         protected override void OnPaint(PaintEventArgs e)
         {
+            float s = DeviceDpi >= 96 ? DeviceDpi / 96f : 1f;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             e.Graphics.Clear(CardBgColor);
 
@@ -943,9 +1389,9 @@ internal sealed class ControllerSettingsDialog : Form
             Color border = selected ? CyanAccent : (hovered ? Color.FromArgb(72, 96, 138) : PillBorder);
             Color fg = selected ? TextPrimary : (hovered ? TextPrimary : Color.FromArgb(204, 214, 232));
 
-            using var path = CreateRoundedPath(rect, 7);
+            using var path = CreateRoundedPath(rect, (int)Math.Round(7 * s));
             using var bgBrush = new SolidBrush(fill);
-            using var borderPen = new Pen(border, selected ? 1.35f : 1f);
+            using var borderPen = new Pen(border, selected ? 1.35f * s : 1f * s);
             e.Graphics.FillPath(bgBrush, path);
             e.Graphics.DrawPath(borderPen, path);
 
@@ -981,6 +1427,7 @@ internal sealed class ControllerSettingsDialog : Form
 
         protected override void OnPaint(PaintEventArgs e)
         {
+            float s = DeviceDpi >= 96 ? DeviceDpi / 96f : 1f;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             e.Graphics.Clear(Parent?.BackColor ?? BgColor);
 
@@ -1014,9 +1461,9 @@ internal sealed class ControllerSettingsDialog : Form
                 fg = TextPrimary;
             }
 
-            using var path = CreateRoundedPath(rect, 7);
+            using var path = CreateRoundedPath(rect, (int)Math.Round(7 * s));
             using var bgBrush = new SolidBrush(fill);
-            using var borderPen = new Pen(border, isPrimary ? 1.25f : 1f);
+            using var borderPen = new Pen(border, isPrimary ? 1.25f * s : 1f * s);
             e.Graphics.FillPath(bgBrush, path);
             e.Graphics.DrawPath(borderPen, path);
 
