@@ -49,11 +49,11 @@
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/puresense-tray-en-126.png" alt="PureSense Tray Menu (English)" width="420" /><br/>
+      <img src="docs/puresense-tray-en-127.png" alt="PureSense Tray Menu (English)" width="420" /><br/>
       <sub><strong>System Tray &amp; Per-Controller Menu</strong></sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/puresense-settings-en-126.png" alt="PureSense Controller Settings (English)" width="420" /><br/>
+      <img src="docs/puresense-settings-en-127.png" alt="PureSense Controller Settings (English)" width="420" /><br/>
       <sub><strong>PS5-Style Controller Settings</strong></sub>
     </td>
   </tr>
@@ -158,11 +158,11 @@ HD Haptics asli, Adaptive Trigger bawaan game, Speaker stik, Jack Headphone 3.5m
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/puresense-tray-id-126.png" alt="PureSense Tray Menu (Bahasa Indonesia)" width="420" /><br/>
+      <img src="docs/puresense-tray-id-127.png" alt="PureSense Tray Menu (Bahasa Indonesia)" width="420" /><br/>
       <sub><strong>Menu System Tray &amp; Per-Controller</strong></sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/puresense-settings-id-126.png" alt="PureSense Pengaturan Controller (Bahasa Indonesia)" width="420" /><br/>
+      <img src="docs/puresense-settings-id-127.png" alt="PureSense Pengaturan Controller (Bahasa Indonesia)" width="420" /><br/>
       <sub><strong>Pengaturan Controller ala PS5</strong></sub>
     </td>
   </tr>
