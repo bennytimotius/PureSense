@@ -1,7 +1,7 @@
 [Setup]
 AppId={{8F5E3B21-6A9C-4E1D-9B2A-7C4F1E8D5A30}
 AppName=PureSense
-AppVersion=1.2.9.1
+AppVersion=1.3.0
 VersionInfoVersion=1.2.9.1
 AppPublisher=PureSense
 DefaultDirName={localappdata}\Programs\PureSense
@@ -9,7 +9,7 @@ DefaultGroupName=PureSense
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=..\dist
-OutputBaseFilename=PureSense-Setup-1.2.9.1
+OutputBaseFilename=PureSense-Setup-1.3.0
 SetupIconFile=..\src\Kopru.PureTray\PureSense.ico
 UninstallDisplayIcon={app}\PureSense.exe
 LicenseFile=..\LICENSE

@@ -4,17 +4,42 @@ using System.Runtime.InteropServices;
 
 namespace Kopru.Core.Audio;
 
-// Stereo 4-tap Catmull-Rom cubic resampler for 16-bit audio with state kept across calls. The controller takes one
-// 480-sample Opus frame per 10.67 ms report, i.e. 45 000 samples/s, so the game's 48 kHz audio is resampled 512 -> 480.
-public sealed class StereoResampler(int inputRate, int outputRate)
+// Stereo band-limited resampler for 16-bit audio with state kept across calls. The controller takes one 480-sample Opus
+// frame per 10.67 ms report, i.e. 45 000 samples/s, so the game's 48 kHz audio is resampled 512 -> 480.
+//
+// Windowed sinc (Kaiser, Taps input samples, cut off at Cutoff Hz), read from a table of Phases kernels with linear
+// interpolation between neighbouring phases, so any ratio (and the sender's small Trim) works. A plain linear
+// interpolation was used before (and briefly a 4-tap Catmull-Rom cubic, which still images): it lets through the images of everything above a few kHz, folded to unrelated
+// frequencies (a 3 kHz tone came out with distortion 11 dB above the codec's own, an 8 kHz one 20 dB above;
+// SpeakerChainMeasureTests): heard as grit and static on game sound, on Bluetooth only (the cable takes 48 kHz as is).
+// Each kernel sums to 1 (no gain at low frequencies); the sinc can overshoot slightly on full-scale steps, which the
+// sender's peak limiter takes care of. Latency: Taps / 2 input samples (0.67 ms).
+public sealed class StereoResampler
 {
-	private readonly double step = (double)inputRate / outputRate;
+	public const int Taps = 64;
+	public const int Phases = 256;
+	public const double Cutoff = 20000;
+	private const double KaiserBeta = 8.0;
+	private const int Half = Taps / 2;
 
-	private double position; // of the next output sample in [0, 1) between l1 and l2
+	private readonly double step;
 
-	private short l0, l1, l2;
-	private short r0, r1, r2;
-	private int primed;
+	// (Phases + 1) kernels of Taps coefficients: kernel j is for an output at j / Phases of the way from one input
+	// sample to the next.
+	private readonly float[] kernels;
+
+	// The last Taps input samples, oldest first (a sliding window kept in a doubled ring for contiguous reads).
+	private readonly float[] historyLeft = new float[Taps * 2];
+	private readonly float[] historyRight = new float[Taps * 2];
+	private int at;
+
+	private double position; // of the next output sample, relative to the previous input sample
+
+	public StereoResampler(int inputRate, int outputRate)
+	{
+		step = (double)inputRate / outputRate;
+		kernels = Kernels(inputRate);
+	}
 
 	// Small rate correction: +0.01 makes 1 % fewer output samples (the buffer drains faster), -0.01 1 % more.
 	public double Trim { get; set; }
@@ -22,40 +47,81 @@ public sealed class StereoResampler(int inputRate, int outputRate)
 	public void Reset()
 	{
 		position = 0;
-		l0 = l1 = l2 = 0;
-		r0 = r1 = r2 = 0;
-		primed = 0;
+		Array.Clear(historyLeft);
+		Array.Clear(historyRight);
+		at = 0;
 	}
 
-	public void Process(short left, short right, Action<short, short> output)
+	// Not clamped: the peak limiter after it keeps the output in range (a clamp here would cut loud, gained peaks hard).
+	public void Process(float left, float right, Action<float, float> output)
 	{
-		if (primed == 0)
-		{
-			l0 = l1 = l2 = left;
-			r0 = r1 = r2 = right;
-			primed = 1;
-			return;
-		}
+		historyLeft[at] = historyLeft[at + Taps] = left;
+		historyRight[at] = historyRight[at + Taps] = right;
+		at = (at + 1) % Taps;
 		double advance = step * (1 + Trim);
+		// Output samples fall between the input Half samples back (at 0) and the one after it (at 1).
 		while (position <= 1)
 		{
-			double t = position;
-			output(Cubic(l0, l1, l2, left, t), Cubic(r0, r1, r2, right, t));
+			double phase = position * Phases;
+			int j = Math.Min((int)phase, Phases - 1);
+			float frac = (float)(phase - j);
+			int a = j * Taps, b = a + Taps;
+			float sumLeft = 0, sumRight = 0;
+			for (int k = 0; k < Taps; k++)
+			{
+				float c = kernels[a + k] + (kernels[b + k] - kernels[a + k]) * frac;
+				sumLeft += historyLeft[at + k] * c;
+				sumRight += historyRight[at + k] * c;
+			}
+			output(sumLeft, sumRight);
 			position += advance;
 		}
 		position -= 1;
-		l0 = l1; l1 = l2; l2 = left;
-		r0 = r1; r1 = r2; r2 = right;
 	}
 
-	private static short Cubic(short y0, short y1, short y2, short y3, double t)
+	// Kernel j, tap k: the input sample k positions into the window (oldest first) for an output at j / Phases past the
+	// sample Half - 1 positions in.
+	private static float[] Kernels(int inputRate)
 	{
-		double a0 = -0.5 * y0 + 1.5 * y1 - 1.5 * y2 + 0.5 * y3;
-		double a1 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
-		double a2 = -0.5 * y0 + 0.5 * y2;
-		double a3 = y1;
-		double v = ((a0 * t + a1) * t + a2) * t + a3;
-		return (short)Math.Clamp(Math.Round(v), short.MinValue, short.MaxValue);
+		double fc = Cutoff / inputRate; // cycles per input sample
+		double i0Beta = BesselI0(KaiserBeta);
+		float[] result = new float[(Phases + 1) * Taps];
+		for (int j = 0; j <= Phases; j++)
+		{
+			double p = (double)j / Phases;
+			double sum = 0;
+			double[] row = new double[Taps];
+			for (int k = 0; k < Taps; k++)
+			{
+				double x = k - (Half - 1) - p; // distance from the output point, in input samples
+				double u = x / Half;
+				double window = Math.Abs(u) >= 1 ? 0 : BesselI0(KaiserBeta * Math.Sqrt(1 - u * u)) / i0Beta;
+				double arg = 2 * fc * x;
+				double sinc = Math.Abs(arg) < 1e-12 ? 1 : Math.Sin(Math.PI * arg) / (Math.PI * arg);
+				row[k] = 2 * fc * sinc * window;
+				sum += row[k];
+			}
+			for (int k = 0; k < Taps; k++)
+			{
+				result[j * Taps + k] = (float)(row[k] / sum);
+			}
+		}
+		return result;
+	}
+
+	private static double BesselI0(double x)
+	{
+		double sum = 1, term = 1, half = x / 2;
+		for (int n = 1; n < 50; n++)
+		{
+			term *= half / n * (half / n);
+			sum += term;
+			if (term < sum * 1e-17)
+			{
+				break;
+			}
+		}
+		return sum;
 	}
 }
 
@@ -137,8 +203,17 @@ public sealed class NativeOpusEncoder : IOpusEncoder
 // buffer level, averaged over a few reports, trims the resampling ratio by up to MaxTrim (a slow PI control, inaudible
 // for game effects) so a source that runs slightly fast or slow neither drains the buffer nor fills it up. Should the
 // buffer run dry anyway, the sound fades out over FadeSamples instead of stopping dead, and fades in again when it resumes.
-// Nothing here adds gain: the mono mix halves the sum, the resampler interpolates between samples and fades only
-// attenuate, so no sample can exceed the game's own full scale (the volume is a setting sent to the controller).
+// The only gain is SpeakerGain on the built-in speaker's mono mix: (L + R) / 2 alone was measured 0.2-4 dB quieter than
+// the right channel the speaker plays over USB (most for wide stereo), and users found it clearly quieter than USB
+// (discussion #32). The resampler's kernels sum to 1 and fades only attenuate (the volume is a setting sent to the
+// controller). The gain does not raise the ceiling: on loud peaks the limiter turns the sound down instead.
+//
+// Chain, in order: mono mix x SpeakerGain (speaker) -> band-limited resampler (48 -> 45 kHz, not clamped) -> look-ahead
+// peak limiter (PeakLimiter: ceiling -1.5 dBFS, linked stereo gain, 2.8 ms delay) -> buffer -> fade-in / fade-out at take
+// time -> Opus. The limiter comes after the resampler so it also catches the sinc's overshoot on loud steps, and the fades
+// come last so a sound always starts and stops from zero. Until issue #37 a per-sample tanh soft-clip stood where the
+// limiter is; it distorted loud transients (crackle). The limiter holds the last 2.8 ms of a sound until more audio
+// pushes it out, or until the game stops sending (TakeFrame then flushes it).
 public sealed class SpeakerAudioSender : IDisposable
 {
 	public const int InputChannels = 4;
@@ -184,6 +259,8 @@ public sealed class SpeakerAudioSender : IDisposable
 
 	private readonly StereoResampler resampler = new(InputRate, ReportRate);
 
+	private readonly PeakLimiter limiter = new();
+
 	private readonly object gate = new();
 
 	private readonly short[] ring = new short[MaxBufferedSamples * 2];
@@ -223,21 +300,33 @@ public sealed class SpeakerAudioSender : IDisposable
 
 	// Store as a delegate made once: a method group passed per input sample would allocate a new delegate each time
 	// (48 000 a second while the game's speaker channels carry sound).
-	private readonly Action<short, short> store;
+	private readonly Action<float, float> store;
+
+	private readonly Action<short, short> buffer;
+
+	// Gain on the speaker's mono mix (headphones stay as sent): +3 dB, so (L + R) / 2 becomes (L + R) / sqrt 2, which
+	// keeps the level of wide stereo and lifts centred sound above what the speaker gets over USB. Diagnostic:
+	// KOPRU_SPEAKER_GAIN_DB (-12..+12) replaces it, for listening tests.
+	public const double DefaultSpeakerGainDb = 3;
+
+	public static readonly double SpeakerGainDb =
+		double.TryParse(Environment.GetEnvironmentVariable("KOPRU_SPEAKER_GAIN_DB"), System.Globalization.NumberStyles.Float,
+			System.Globalization.CultureInfo.InvariantCulture, out double db) && db >= -12 && db <= 12 ? db : DefaultSpeakerGainDb;
+
+	public static readonly float SpeakerGain = (float)Math.Pow(10, SpeakerGainDb / 20);
 
 	public SpeakerAudioSender(IOpusEncoder encoder)
 	{
 		this.encoder = encoder;
 		store = Store;
+		buffer = Buffer;
 	}
 
 	// Speaker volume 0..1 (sent in report 0x31 by the session while nothing is in the headphone jack).
-	public const double SpeakerSoftwareGain = 2.0;
-
-	public double Volume { get; set; } = 1.0;
+	public double Volume { get; set; } = 0.8;
 
 	// Headphone volume 0..1 (sent instead of Volume while headphones are plugged in).
-	public double HeadphoneVolume { get; set; } = 1.0;
+	public double HeadphoneVolume { get; set; } = 0.6;
 
 	// The volume for the current output.
 	public double OutputVolume => Headset ? HeadphoneVolume : Volume;
@@ -288,6 +377,44 @@ public sealed class SpeakerAudioSender : IDisposable
 		}
 	}
 
+	// Time the limiter reduced the gain by more than 1 dB (ms), and the largest reduction (dB), over the sender's life.
+	// Diagnostics.
+	public int LimitedMilliseconds
+	{
+		get
+		{
+			lock (gate)
+			{
+				return PeakLimiter.Milliseconds(limiter.LimitedSamples);
+			}
+		}
+	}
+
+	public double MaxReductionDb
+	{
+		get
+		{
+			lock (gate)
+			{
+				return limiter.MaxReductionDb;
+			}
+		}
+	}
+
+	// The same since the last call (per sound). Diagnostics.
+	public (int LimitedMs, double MaxReductionDb) ReadLimiting()
+	{
+		lock (gate)
+		{
+			(long samples, double db) = limiter.ReadRecent();
+			return (PeakLimiter.Milliseconds(samples), db);
+		}
+	}
+
+	// "limited 120 ms, max reduction 4.2 dB" (invariant culture).
+	public static string LimitingText(int limitedMs, double maxReductionDb) =>
+		string.Create(System.Globalization.CultureInfo.InvariantCulture, $"limited {limitedMs} ms, max reduction {maxReductionDb:0.0} dB");
+
 	// Samples to milliseconds at the report rate.
 	public static int Milliseconds(int samples) => (int)Math.Round(samples * 1000.0 / ReportRate);
 
@@ -337,6 +464,11 @@ public sealed class SpeakerAudioSender : IDisposable
 			pushedSinceTake = false;
 			bool sending = takesSincePush < StoppedAfterTakes;
 			ranDry &= sending;
+			if (!sending)
+			{
+				// The game stopped: the end of the sound still held in the limiter goes into the buffer.
+				limiter.Flush(buffer);
+			}
 			if (!playing)
 			{
 				if (count == 0 || (count < PrefillSamples && sending))
@@ -426,38 +558,26 @@ public sealed class SpeakerAudioSender : IDisposable
 
 	private void Input(ReadOnlySpan<byte> f)
 	{
-		short left = BinaryPrimitives.ReadInt16LittleEndian(f);
-		short right = BinaryPrimitives.ReadInt16LittleEndian(f[2..]);
+		float left = BinaryPrimitives.ReadInt16LittleEndian(f);
+		float right = BinaryPrimitives.ReadInt16LittleEndian(f[2..]);
 		if (!Headset)
 		{
-			double volScale = Volume <= 0 ? 0.0 : Math.Pow(Math.Clamp(Volume, 0.0, 1.0), 0.85);
-			left = right = SoftClip((left + right) * (0.5 * SpeakerSoftwareGain * volScale));
-		}
-		else
-		{
-			left = SoftClip(left);
-			right = SoftClip(right);
+			float volScale = Volume <= 0 ? 0f : (float)Math.Pow(Math.Clamp(Volume, 0.0, 1.0), 0.85);
+			left = right = (left + right) * (0.5f * SpeakerGain * volScale);
 		}
 		resampler.Process(left, right, store);
 	}
 
-	// Soft-clip above 70% full scale with ~1.5 dB Opus headroom so sharp high notes (e.g. ocarina/menu chimes)
-	// cannot cause inter-sample peak clipping inside the controller's Opus decoder and hardware preamp.
-	private static short SoftClip(double sample)
+	// Resampler output: limited, then buffered (nothing comes out while the limiter's delay line fills).
+	private void Store(float rawLeft, float rawRight)
 	{
-		const double knee = 22938.0; // 70% of 32767
-		const double ceil = 27850.0; // ~85% (-1.4 dBFS headroom for Opus)
-		const double span = ceil - knee;
-		double a = Math.Abs(sample);
-		if (a <= knee)
+		if (limiter.Process(rawLeft, rawRight, out short left, out short right))
 		{
-			return (short)Math.Round(sample);
+			Buffer(left, right);
 		}
-		double y = knee + span * Math.Tanh((a - knee) / span);
-		return (short)Math.Round(Math.CopySign(Math.Min(ceil, y), sample));
 	}
 
-	private void Store(short left, short right)
+	private void Buffer(short left, short right)
 	{
 		if (count == MaxBufferedSamples)
 		{

@@ -1140,7 +1140,8 @@ Interlocked.Exchange(ref lastMicReportTicks, Stopwatch.GetTimestamp());
 				{
 					// A refill source failing must not stop the stream.
 				}
-				bool sound = Haptics.Take(left, right);
+				bool gameFed = Fed;
+				bool sound = Haptics.Take(left, right, gameFed);
 				Audio.IWiredAudioSink? sink = Volatile.Read(ref wiredAudio);
 				SpeakerAudioSender? s = speaker;
 				// While the wired endpoint plays the speaker, no Opus frame is taken from its Bluetooth sender.
