@@ -33,6 +33,9 @@ internal sealed record PureSettings(
     public IntensityLevel GlobalTriggerEffect { get; init; } = IntensityLevel.Strong;
     public IndicatorBrightnessLevel GlobalBrightness { get; init; } = IndicatorBrightnessLevel.Bright;
     public int GlobalSpeakerVolume { get; init; } = 100;
+    public LightbarColorMode GlobalLightbarMode { get; init; } = LightbarColorMode.Static;
+    public uint GlobalLightbarColor { get; init; } = ControllerFeedbackHelper.DefaultLightbarColor;
+    public bool GlobalLockLightbarInGames { get; init; } = false;
     public Dictionary<string, ControllerFeedbackOverride>? ControllerFeedbackOverrides { get; init; }
     public string Language { get; init; } = "en";
     public bool LowBatteryAlerts { get; init; } = true;
@@ -40,7 +43,7 @@ internal sealed record PureSettings(
 
 internal static class Program
 {
-    internal const string AppVersion = "1.2.8.1";
+    internal const string AppVersion = "1.2.9";
 
     [STAThread]
     private static void Main()
@@ -62,6 +65,7 @@ internal sealed class SlotMenuGroup
 {
     public required ToolStripMenuItem Root { get; init; }
     public required ToolStripMenuItem IdItem { get; init; }
+    public required ToolStripMenuItem LatencyItem { get; init; }
     public required ToolStripMenuItem PauseItem { get; init; }
     public required ToolStripMenuItem RenameItem { get; init; }
     public required ToolStripMenuItem SettingsItem { get; init; }
@@ -193,7 +197,7 @@ internal sealed class PureTrayContext : ApplicationContext
             host.Shortcuts.Enabled = false;
             host.Desktop.Active = false;
             host.ApplyProfile(profile);
-            host.ApplyLight(MakeSlotLight(globalFb.Brightness, s));
+            host.ApplyLight(MakeSlotLight(globalFb, s));
             host.ApplySpeaker(MakeSpeakerSettings(settings.SpeakerEnabled, globalFb.SpeakerVolume));
             host.ApplyMic(MakeMicSettings(settings.MicEnabled, micMuted));
             host.ControllerOpened = OnControllerOpenedAsync;
@@ -246,6 +250,7 @@ internal sealed class PureTrayContext : ApplicationContext
             }
 
             var idItem = MakeItem("ID: -", null, enabled: false);
+            var latencyItem = MakeItem(AppStrings.LatencyUnavailable, null, enabled: false);
             var pauseSlotItem = MakeItem("Pause Controller", (_, _) => OnSlotPauseClicked(idx));
             var renameSlotItem = MakeItem("Rename Controller...", (_, _) => OnSlotRenameClicked(idx));
             var settingsSlotItem = MakeItem("Controller Settings...", (_, _) => OnSlotSettingsClicked(idx));
@@ -258,6 +263,7 @@ internal sealed class PureTrayContext : ApplicationContext
             powerOffSlotItem.Tag = "poweroff";
 
             root.DropDownItems.Add(idItem);
+            root.DropDownItems.Add(latencyItem);
             root.DropDownItems.Add(new ToolStripSeparator());
             root.DropDownItems.Add(pauseSlotItem);
             root.DropDownItems.Add(renameSlotItem);
@@ -273,6 +279,7 @@ internal sealed class PureTrayContext : ApplicationContext
             {
                 Root = root,
                 IdItem = idItem,
+                LatencyItem = latencyItem,
                 PauseItem = pauseSlotItem,
                 RenameItem = renameSlotItem,
                 SettingsItem = settingsSlotItem,
@@ -393,6 +400,10 @@ internal sealed class PureTrayContext : ApplicationContext
             if (uiDirty && !exiting && !menu.Visible)
             {
                 RefreshUi();
+            }
+            else if (!exiting && menu.Visible)
+            {
+                RefreshOpenSubmenuLatency();
             }
         };
         uiTimer.Start();
@@ -519,7 +530,7 @@ internal sealed class PureTrayContext : ApplicationContext
             RumbleLevel: vib,
             Feel: RumbleFeel.Punchy,
             TriggerIntensity: trig,
-            LightFromGame: true,
+            LightFromGame: !fb.LockLightbarInGames,
             FallbackTrigger: null,
             GameSession: 0,
             TriggerRumble: TriggerRumbleFeel.Off,
@@ -529,21 +540,39 @@ internal sealed class PureTrayContext : ApplicationContext
         };
     }
 
-    private static LightSettings MakeSlotLight(IndicatorBrightnessLevel brightness, int slotNumber)
+    private static LightSettings MakeSlotLight(EffectiveFeedback fb, int slotNumber)
     {
-        LightSettings adjusted = BaseLight with
+        double idleBrightness = fb.LightbarMode == LightbarColorMode.Off
+            ? 0.0
+            : ControllerFeedbackHelper.ToIdleLightbarBrightness(fb.Brightness);
+        uint rgb = fb.LightbarMode == LightbarColorMode.Off ? 0x000000u : (fb.LightbarColor & 0xFFFFFFu);
+        LightMode coreMode = fb.LightbarMode switch
         {
-            Brightness = ControllerFeedbackHelper.ToIdleLightbarBrightness(brightness),
-            Options = BaseLight.Options with
+            LightbarColorMode.Battery => LightMode.Battery,
+            LightbarColorMode.Rainbow => LightMode.Rainbow,
+            _ => LightMode.Static
+        };
+        LightSettings baseCol = LightSettings.FromRgb(rgb, idleBrightness, playerLeds: true);
+        LightSettings adjusted = baseCol with
+        {
+            Options = baseCol.Options with
             {
-                PlayerBrightness = ControllerFeedbackHelper.ToCoreBrightness(brightness)
+                Mode = coreMode,
+                PlayerBrightness = ControllerFeedbackHelper.ToCoreBrightness(fb.Brightness)
             }
         };
         return BridgeManager.LightForSlot(adjusted, slotNumber);
     }
 
     private EffectiveFeedback GetGlobalFeedback() =>
-        new(settings.GlobalVibration, settings.GlobalTriggerEffect, settings.GlobalBrightness, Math.Clamp(settings.GlobalSpeakerVolume, 0, 100));
+        new(
+            settings.GlobalVibration,
+            settings.GlobalTriggerEffect,
+            settings.GlobalBrightness,
+            Math.Clamp(settings.GlobalSpeakerVolume, 0, 100),
+            settings.GlobalLightbarMode,
+            settings.GlobalLightbarColor & 0xFFFFFFu,
+            settings.GlobalLockLightbarInGames);
 
     private EffectiveFeedback GetEffectiveFeedback(string? hwId)
     {
@@ -554,7 +583,10 @@ internal sealed class PureTrayContext : ApplicationContext
                 ov.Vibration ?? g.Vibration,
                 ov.TriggerEffect ?? g.TriggerEffect,
                 ov.Brightness ?? g.Brightness,
-                Math.Clamp(ov.SpeakerVolume ?? g.SpeakerVolume, 0, 100));
+                Math.Clamp(ov.SpeakerVolume ?? g.SpeakerVolume, 0, 100),
+                ov.LightbarMode ?? g.LightbarMode,
+                (ov.LightbarColor ?? g.LightbarColor) & 0xFFFFFFu,
+                ov.LockLightbarInGames ?? g.LockLightbarInGames);
         }
         return g;
     }
@@ -580,7 +612,7 @@ internal sealed class PureTrayContext : ApplicationContext
         EffectiveFeedback eff = GetEffectiveFeedback(hwId);
         BridgeHost host = manager.Host(slotNumber);
         host.ApplyProfile(MakeProfile(eff));
-        host.ApplyLight(MakeSlotLight(eff.Brightness, slotNumber));
+        host.ApplyLight(MakeSlotLight(eff, slotNumber));
         host.ApplySpeaker(MakeSpeakerSettings(GetEffectiveSpeaker(hwId), eff.SpeakerVolume));
     }
 
@@ -1352,6 +1384,142 @@ internal sealed class PureTrayContext : ApplicationContext
         OpenControllerSettingsDialog(g.HardwareId);
     }
 
+    private void RefreshOpenSubmenuLatency()
+    {
+        if (exiting || ui.IsDisposed) return;
+        for (int i = 0; i < slotMenus.Length; i++)
+        {
+            SlotMenuGroup g = slotMenus[i];
+            if (!g.Root.Visible || !g.Root.DropDown.Visible || g.SlotNumber < 1 || g.SlotNumber > BridgeManager.MaxControllers)
+            {
+                continue;
+            }
+            BridgeStatus st = manager.Host(g.SlotNumber).Status;
+            string nextText;
+            string? nextTag;
+            if (paused || resettingUsb || st.State != BridgeState.Running)
+            {
+                nextText = AppStrings.LatencyUnavailable;
+                nextTag = null;
+            }
+            else
+            {
+                int hz = (int)Math.Round(st.InputRateHz);
+                double? totalMs = st.LinkLatencyP50Ms.HasValue
+                    ? Math.Max(0.1, st.LinkLatencyP50Ms.Value + (st.RelayMs ?? 0.0))
+                    : (st.RelayMs.HasValue ? Math.Max(0.1, st.RelayMs.Value) : null);
+                if (totalMs.HasValue)
+                {
+                    string msText = totalMs.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+                    nextText = hz >= 1 ? AppStrings.LatencyRow(msText, hz) : AppStrings.LatencyRowNoHz(msText);
+                    nextTag = totalMs.Value < 10.0 ? "latency-good" : (totalMs.Value < 20.0 ? "latency-warn" : "latency-bad");
+                }
+                else
+                {
+                    nextText = AppStrings.LatencyMeasuring(hz);
+                    nextTag = null;
+                }
+            }
+
+            if (g.LatencyItem.Text != nextText || !Equals(g.LatencyItem.Tag, nextTag))
+            {
+                g.LatencyItem.Text = nextText;
+                g.LatencyItem.Tag = nextTag;
+                g.LatencyItem.Invalidate();
+            }
+        }
+    }
+
+    private LatencySnapshot GetLatencySnapshot(ControllerTargetItem target)
+    {
+        IReadOnlyList<ControllerSlot> slots = manager.Controllers;
+        if (!target.IsGlobal)
+        {
+            ControllerSlot? matched = null;
+            foreach (ControllerSlot c in slots)
+            {
+                if (string.Equals(ResolveHardwareId(c), target.HardwareId, StringComparison.OrdinalIgnoreCase) || c.Slot == target.SlotNumber)
+                {
+                    matched = c;
+                    break;
+                }
+            }
+            if (matched == null)
+            {
+                return new LatencySnapshot("--", 0, true);
+            }
+            BridgeStatus st = manager.Host(matched.Slot).Status;
+            if (paused || resettingUsb || st.State != BridgeState.Running)
+            {
+                return new LatencySnapshot("--", 0, true);
+            }
+            int hz = (int)Math.Round(st.InputRateHz);
+            double? totalMs = st.LinkLatencyP50Ms.HasValue
+                ? Math.Max(0.1, st.LinkLatencyP50Ms.Value + (st.RelayMs ?? 0.0))
+                : (st.RelayMs.HasValue ? Math.Max(0.1, st.RelayMs.Value) : null);
+            if (!totalMs.HasValue)
+            {
+                string m = hz >= 1 ? $"{AppStrings.LatencyMeasuringShort} \u00B7 {hz} Hz" : AppStrings.LatencyMeasuringShort;
+                return new LatencySnapshot(m, 0, true);
+            }
+            string msText = totalMs.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+            string txt = hz >= 1 ? $"{msText} ms \u00B7 {hz} Hz" : $"{msText} ms";
+            int sev = totalMs.Value < 10.0 ? 1 : (totalMs.Value < 20.0 ? 2 : 3);
+            return new LatencySnapshot(txt, sev, true);
+        }
+
+        if (slots.Count == 0)
+        {
+            return new LatencySnapshot(string.Empty, 0, false);
+        }
+
+        if (slots.Count == 1)
+        {
+            ControllerSlot c = slots[0];
+            BridgeStatus st = manager.Host(c.Slot).Status;
+            if (paused || resettingUsb || st.State != BridgeState.Running)
+            {
+                return new LatencySnapshot("--", 0, true);
+            }
+            int hz = (int)Math.Round(st.InputRateHz);
+            double? totalMs = st.LinkLatencyP50Ms.HasValue
+                ? Math.Max(0.1, st.LinkLatencyP50Ms.Value + (st.RelayMs ?? 0.0))
+                : (st.RelayMs.HasValue ? Math.Max(0.1, st.RelayMs.Value) : null);
+            if (!totalMs.HasValue)
+            {
+                string m = hz >= 1 ? $"{AppStrings.LatencyMeasuringShort} \u00B7 {hz} Hz" : AppStrings.LatencyMeasuringShort;
+                return new LatencySnapshot(m, 0, true);
+            }
+            string msText = totalMs.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+            string txt = hz >= 1 ? $"{msText} ms \u00B7 {hz} Hz" : $"{msText} ms";
+            int sev = totalMs.Value < 10.0 ? 1 : (totalMs.Value < 20.0 ? 2 : 3);
+            return new LatencySnapshot(txt, sev, true);
+        }
+
+        var parts = new List<string>(slots.Count);
+        int worstSev = 0;
+        foreach (ControllerSlot c in slots)
+        {
+            BridgeStatus st = manager.Host(c.Slot).Status;
+            if (paused || resettingUsb || st.State != BridgeState.Running) continue;
+            double? totalMs = st.LinkLatencyP50Ms.HasValue
+                ? Math.Max(0.1, st.LinkLatencyP50Ms.Value + (st.RelayMs ?? 0.0))
+                : (st.RelayMs.HasValue ? Math.Max(0.1, st.RelayMs.Value) : null);
+            if (totalMs.HasValue)
+            {
+                string msText = totalMs.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+                parts.Add($"P{c.Slot} {msText}ms");
+                int sev = totalMs.Value < 10.0 ? 1 : (totalMs.Value < 20.0 ? 2 : 3);
+                if (sev > worstSev) worstSev = sev;
+            }
+        }
+        if (parts.Count == 0)
+        {
+            return new LatencySnapshot(AppStrings.LatencyMeasuringShort, 0, true);
+        }
+        return new LatencySnapshot(string.Join(" \u00B7 ", parts), worstSev, true);
+    }
+
     private void OpenControllerSettingsDialog(string? initialHwId)
     {
         if (exiting) return;
@@ -1362,6 +1530,7 @@ internal sealed class PureTrayContext : ApplicationContext
             getGlobal: GetGlobalFeedback,
             getOverride: hwId => feedbackOverrides.TryGetValue(hwId, out ControllerFeedbackOverride? ov) ? ov : null,
             getOverrideCount: CountFeedbackOverrides,
+            getLatency: GetLatencySnapshot,
             onVibrationChanged: (target, level) =>
             {
                 if (target.IsGlobal)
@@ -1429,6 +1598,59 @@ internal sealed class PureTrayContext : ApplicationContext
                     PreviewSpeakerVolume(target);
                 }
             },
+            onLightbarChanged: (target, mode, color, lockInGames, clearOverride) =>
+            {
+                if (target.IsGlobal)
+                {
+                    if (clearOverride)
+                    {
+                        settings = settings with
+                        {
+                            GlobalLightbarMode = LightbarColorMode.Static,
+                            GlobalLightbarColor = ControllerFeedbackHelper.DefaultLightbarColor,
+                            GlobalLockLightbarInGames = false
+                        };
+                        WriteLog("global lightbar -> reset to PS5 default");
+                    }
+                    else
+                    {
+                        settings = settings with
+                        {
+                            GlobalLightbarMode = mode ?? settings.GlobalLightbarMode,
+                            GlobalLightbarColor = color.HasValue ? (color.Value & 0xFFFFFFu) : settings.GlobalLightbarColor,
+                            GlobalLockLightbarInGames = lockInGames ?? settings.GlobalLockLightbarInGames
+                        };
+                        WriteLog($"global lightbar -> {settings.GlobalLightbarMode} #{settings.GlobalLightbarColor:X6} lock={settings.GlobalLockLightbarInGames}");
+                    }
+                    PersistSettings();
+                    ApplyFeedbackToAllHosts();
+                    uiDirty = true;
+                }
+                else
+                {
+                    if (clearOverride)
+                    {
+                        UpdateControllerFeedbackOverride(
+                            target.HardwareId!,
+                            target.SlotNumber,
+                            cur => cur with { LightbarMode = null, LightbarColor = null, LockLightbarInGames = null },
+                            "lightbar -> Global");
+                    }
+                    else
+                    {
+                        UpdateControllerFeedbackOverride(
+                            target.HardwareId!,
+                            target.SlotNumber,
+                            cur => cur with
+                            {
+                                LightbarMode = mode ?? cur.LightbarMode,
+                                LightbarColor = color.HasValue ? (color.Value & 0xFFFFFFu) : cur.LightbarColor,
+                                LockLightbarInGames = lockInGames ?? cur.LockLightbarInGames
+                            },
+                            $"lightbar -> {(mode?.ToString() ?? "keep")} {(color.HasValue ? $"#{color.Value & 0xFFFFFFu:X6}" : "")} {(lockInGames.HasValue ? $"lock={lockInGames.Value}" : "")}".Trim());
+                    }
+                }
+            },
             onResetTarget: target =>
             {
                 if (target.IsGlobal)
@@ -1438,7 +1660,10 @@ internal sealed class PureTrayContext : ApplicationContext
                         GlobalVibration = IntensityLevel.Strong,
                         GlobalTriggerEffect = IntensityLevel.Strong,
                         GlobalBrightness = IndicatorBrightnessLevel.Bright,
-                        GlobalSpeakerVolume = 100
+                        GlobalSpeakerVolume = 100,
+                        GlobalLightbarMode = LightbarColorMode.Static,
+                        GlobalLightbarColor = ControllerFeedbackHelper.DefaultLightbarColor,
+                        GlobalLockLightbarInGames = false
                     };
                     PersistSettings();
                     WriteLog("global controller settings -> reset to PS5 defaults");
@@ -1462,7 +1687,10 @@ internal sealed class PureTrayContext : ApplicationContext
                     GlobalVibration = IntensityLevel.Strong,
                     GlobalTriggerEffect = IntensityLevel.Strong,
                     GlobalBrightness = IndicatorBrightnessLevel.Bright,
-                    GlobalSpeakerVolume = 100
+                    GlobalSpeakerVolume = 100,
+                    GlobalLightbarMode = LightbarColorMode.Static,
+                    GlobalLightbarColor = ControllerFeedbackHelper.DefaultLightbarColor,
+                    GlobalLockLightbarInGames = false
                 };
                 PersistSettings();
                 WriteLog("all controllers + global settings -> reset to PS5 defaults");
@@ -1722,6 +1950,33 @@ internal sealed class PureTrayContext : ApplicationContext
             g.Root.Tag = resettingUsb || slotPaused || paused ? "slot-paused" : (st.State == BridgeState.Running ? "slot-connected" : "slot-waiting");
             g.Root.Visible = true;
             g.IdItem.Text = $"ID: {hwId}";
+            if (paused || resettingUsb || st.State != BridgeState.Running)
+            {
+                g.LatencyItem.Text = AppStrings.LatencyUnavailable;
+                g.LatencyItem.Tag = null;
+            }
+            else
+            {
+                int hz = (int)Math.Round(st.InputRateHz);
+                double? totalMs = st.LinkLatencyP50Ms.HasValue
+                    ? Math.Max(0.1, st.LinkLatencyP50Ms.Value + (st.RelayMs ?? 0.0))
+                    : (st.RelayMs.HasValue ? Math.Max(0.1, st.RelayMs.Value) : null);
+                if (totalMs.HasValue)
+                {
+                    string msText = totalMs.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+                    g.LatencyItem.Text = hz >= 1
+                        ? AppStrings.LatencyRow(msText, hz)
+                        : AppStrings.LatencyRowNoHz(msText);
+                    g.LatencyItem.Tag = totalMs.Value < 10.0
+                        ? "latency-good"
+                        : (totalMs.Value < 20.0 ? "latency-warn" : "latency-bad");
+                }
+                else
+                {
+                    g.LatencyItem.Text = AppStrings.LatencyMeasuring(hz);
+                    g.LatencyItem.Tag = null;
+                }
+            }
             g.PauseItem.Enabled = !paused && !resettingUsb;
             g.PauseItem.Text = paused ? AppStrings.GlobalPauseActive : (slotPaused ? AppStrings.ResumeController : AppStrings.PauseController);
             g.SettingsItem.Text = HasFeedbackOverride(hwId) ? AppStrings.ControllerSettingsCustomMenu : AppStrings.ControllerSettingsMenu;
@@ -2671,9 +2926,19 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
 
         if (!e.Item.Enabled)
         {
-            e.TextColor = txt.StartsWith("PureSense", StringComparison.OrdinalIgnoreCase)
-                ? Color.FromArgb(244, 248, 255)
-                : TextMuted;
+            Color disabledCol;
+            if (tag == "latency-good")
+                disabledCol = Color.FromArgb(110, 231, 183);
+            else if (tag == "latency-warn")
+                disabledCol = Color.FromArgb(246, 200, 110);
+            else if (tag == "latency-bad")
+                disabledCol = Color.FromArgb(245, 140, 148);
+            else
+                disabledCol = txt.StartsWith("PureSense", StringComparison.OrdinalIgnoreCase)
+                    ? Color.FromArgb(244, 248, 255)
+                    : TextMuted;
+            TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, e.TextRectangle, disabledCol, e.TextFormat);
+            return;
         }
         else if (e.Item.Selected && (tag == "danger" || string.Equals(txt, "Exit", StringComparison.OrdinalIgnoreCase)))
         {

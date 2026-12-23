@@ -222,4 +222,28 @@ internal static class AppStrings
 
     public static string SpeakerVolTitle => T("Controller Speaker Volume", "Volume Speaker Controller");
     public static string SpeakerVolSub => T("Adjust built-in speaker loudness (plays preview chime)", "Atur volume speaker bawaan controller (langsung bunyi preview)");
+
+    public static string LatencyRow(string msText, int hz) => T(
+        $"Latency: {msText} ms \u00B7 {hz} Hz",
+        $"Latensi: {msText} ms \u00B7 {hz} Hz");
+    public static string LatencyRowNoHz(string msText) => T(
+        $"Latency: {msText} ms",
+        $"Latensi: {msText} ms");
+    public static string LatencyMeasuring(int hz) => T(
+        hz >= 1 ? $"Latency: measuring... \u00B7 {hz} Hz" : "Latency: measuring...",
+        hz >= 1 ? $"Latensi: mengukur... \u00B7 {hz} Hz" : "Latensi: mengukur...");
+    public static string LatencyUnavailable => T("Latency: --", "Latensi: --");
+    public static string LatencyMeasuringShort => T("measuring...", "mengukur...");
+    public static string LatencyTooltip => T(
+        "Live Bluetooth + relay latency and polling rate",
+        "Latensi Bluetooth + relay & polling rate live");
+
+    public static string LightbarTitle => T("Lightbar Color", "Warna Lightbar");
+    public static string LightbarSub => T(
+        "Customize LED color (desktop, or lock in games)",
+        "Ganti warna LED controller (desktop, atau kunci di game)");
+    public static string LightbarCustom => T("Custom...", "Custom...");
+    public static string LightbarBattery => T("Battery", "Baterai");
+    public static string LightbarRainbow => T("Rainbow", "Rainbow");
+    public static string LightbarLockGames => T("Lock in games", "Kunci di game");
 }

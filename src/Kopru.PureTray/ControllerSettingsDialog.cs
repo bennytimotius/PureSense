@@ -23,21 +23,41 @@ internal enum IndicatorBrightnessLevel
     Dim = 2
 }
 
+internal enum LightbarColorMode
+{
+    Static = 0,
+    Battery = 1,
+    Rainbow = 2,
+    Off = 3
+}
+
 internal sealed record ControllerFeedbackOverride(
     IntensityLevel? Vibration = null,
     IntensityLevel? TriggerEffect = null,
     IndicatorBrightnessLevel? Brightness = null,
-    int? SpeakerVolume = null)
+    int? SpeakerVolume = null,
+    LightbarColorMode? LightbarMode = null,
+    uint? LightbarColor = null,
+    bool? LockLightbarInGames = null)
 {
     public bool HasAnyOverride =>
-        Vibration.HasValue || TriggerEffect.HasValue || Brightness.HasValue || SpeakerVolume.HasValue;
+        Vibration.HasValue || TriggerEffect.HasValue || Brightness.HasValue || SpeakerVolume.HasValue ||
+        LightbarMode.HasValue || LightbarColor.HasValue || LockLightbarInGames.HasValue;
 }
 
 internal readonly record struct EffectiveFeedback(
     IntensityLevel Vibration,
     IntensityLevel TriggerEffect,
     IndicatorBrightnessLevel Brightness,
-    int SpeakerVolume);
+    int SpeakerVolume,
+    LightbarColorMode LightbarMode,
+    uint LightbarColor,
+    bool LockLightbarInGames);
+
+internal readonly record struct LatencySnapshot(
+    string DisplayText,
+    int Severity,
+    bool Visible);
 
 internal sealed record ControllerTargetItem(
     string? HardwareId,
@@ -50,6 +70,8 @@ internal sealed record ControllerTargetItem(
 
 internal static class ControllerFeedbackHelper
 {
+    public const uint DefaultLightbarColor = 0x2F6BFFu;
+
     public static double ToScale(IntensityLevel level) => level switch
     {
         IntensityLevel.Strong => 1.0,
@@ -103,6 +125,18 @@ internal sealed class ControllerSettingsDialog : Form
     private static readonly Color DangerBg = Color.FromArgb(58, 24, 34);
     private static readonly Color DangerBorder = Color.FromArgb(152, 62, 74);
 
+    private static readonly (uint Rgb, string Name)[] LightbarPresets =
+    {
+        (0x2F6BFFu, "PS5 Blue"),
+        (0x00D4FFu, "Cyan"),
+        (0x9B5CFFu, "Purple"),
+        (0xFF4FA3u, "Pink"),
+        (0xFF3B4Eu, "Red"),
+        (0xFF8C2Bu, "Orange"),
+        (0x2EE58Du, "Green"),
+        (0xF0F4FFu, "White")
+    };
+
     private sealed class OptionCardRefs
     {
         public required CardPanel Card { get; init; }
@@ -118,10 +152,12 @@ internal sealed class ControllerSettingsDialog : Form
     private readonly Func<EffectiveFeedback> getGlobal;
     private readonly Func<string, ControllerFeedbackOverride?> getOverride;
     private readonly Func<int> getOverrideCount;
+    private readonly Func<ControllerTargetItem, LatencySnapshot> getLatency;
     private readonly Action<ControllerTargetItem, IntensityLevel?> onVibrationChanged;
     private readonly Action<ControllerTargetItem, IntensityLevel?> onTriggerChanged;
     private readonly Action<ControllerTargetItem, IndicatorBrightnessLevel?> onBrightnessChanged;
     private readonly Action<ControllerTargetItem, int?> onSpeakerVolumeChanged;
+    private readonly Action<ControllerTargetItem, LightbarColorMode?, uint?, bool?, bool> onLightbarChanged;
     private readonly Action<ControllerTargetItem> onResetTarget;
     private readonly Action onResetAllControllers;
     private readonly Action<ControllerTargetItem> onIdentifyTarget;
@@ -130,9 +166,12 @@ internal sealed class ControllerSettingsDialog : Form
     private DateTime lastDropdownClosedUtc = DateTime.MinValue;
     private float dpiScale = 1f;
     private readonly Point launchCursorPos;
+    private readonly ToolTip swatchTip = new();
 
     private readonly Label titleLbl;
     private readonly Label scopeChip;
+    private readonly LatencyPillBadge latencyPill;
+    private readonly System.Windows.Forms.Timer latencyTimer;
     private readonly TargetDropdownButton targetDropdown;
     private readonly FlatActionButton identifyBtn;
     private readonly ContextMenuStrip targetMenu;
@@ -154,6 +193,18 @@ internal sealed class ControllerSettingsDialog : Form
     private readonly VolumeSlider spkVolSlider;
     private readonly Label spkVolValueLabel;
 
+    private readonly CardPanel lightbarCard;
+    private readonly Label lightbarTitle;
+    private readonly Label lightbarSub;
+    private readonly Label lightbarBadge;
+    private readonly FlatActionButton lightbarResetBtn;
+    private readonly ColorSwatchButton[] lightbarSwatches = new ColorSwatchButton[8];
+    private readonly LightModeChipButton lightOffBtn;
+    private readonly LightModeChipButton lightCustomBtn;
+    private readonly LightModeChipButton lightBatteryBtn;
+    private readonly LightModeChipButton lightRainbowBtn;
+    private readonly DarkCheckToggle lockGamesToggle;
+
     private readonly FlatActionButton resetPrimaryBtn;
     private readonly FlatActionButton resetAllControllersBtn;
     private readonly FlatActionButton doneBtn;
@@ -166,10 +217,12 @@ internal sealed class ControllerSettingsDialog : Form
         Func<EffectiveFeedback> getGlobal,
         Func<string, ControllerFeedbackOverride?> getOverride,
         Func<int> getOverrideCount,
+        Func<ControllerTargetItem, LatencySnapshot> getLatency,
         Action<ControllerTargetItem, IntensityLevel?> onVibrationChanged,
         Action<ControllerTargetItem, IntensityLevel?> onTriggerChanged,
         Action<ControllerTargetItem, IndicatorBrightnessLevel?> onBrightnessChanged,
         Action<ControllerTargetItem, int?> onSpeakerVolumeChanged,
+        Action<ControllerTargetItem, LightbarColorMode?, uint?, bool?, bool> onLightbarChanged,
         Action<ControllerTargetItem> onResetTarget,
         Action onResetAllControllers,
         Action<ControllerTargetItem> onIdentifyTarget)
@@ -178,10 +231,12 @@ internal sealed class ControllerSettingsDialog : Form
         this.getGlobal = getGlobal;
         this.getOverride = getOverride;
         this.getOverrideCount = getOverrideCount;
+        this.getLatency = getLatency;
         this.onVibrationChanged = onVibrationChanged;
         this.onTriggerChanged = onTriggerChanged;
         this.onBrightnessChanged = onBrightnessChanged;
         this.onSpeakerVolumeChanged = onSpeakerVolumeChanged;
+        this.onLightbarChanged = onLightbarChanged;
         this.onResetTarget = onResetTarget;
         this.onResetAllControllers = onResetAllControllers;
         this.onIdentifyTarget = onIdentifyTarget;
@@ -222,6 +277,14 @@ internal sealed class ControllerSettingsDialog : Form
             TextAlign = ContentAlignment.MiddleCenter
         };
         Controls.Add(scopeChip);
+
+        latencyPill = new LatencyPillBadge { Visible = false };
+        swatchTip.SetToolTip(latencyPill, AppStrings.LatencyTooltip);
+        Controls.Add(latencyPill);
+
+        latencyTimer = new System.Windows.Forms.Timer { Interval = 500 };
+        latencyTimer.Tick += (_, _) => RefreshLatencyBadge();
+        latencyTimer.Start();
 
         targetMenu = new ContextMenuStrip
         {
@@ -290,7 +353,7 @@ internal sealed class ControllerSettingsDialog : Form
         };
 
         vibCard = BuildOptionCard(
-            baseY: 118,
+            baseY: 116,
             title: AppStrings.VibrationTitle,
             subtitle: AppStrings.VibrationSub,
             labels: intensityLabels,
@@ -307,7 +370,7 @@ internal sealed class ControllerSettingsDialog : Form
             });
 
         trigCard = BuildOptionCard(
-            baseY: 226,
+            baseY: 218,
             title: AppStrings.TriggerTitle,
             subtitle: AppStrings.TriggerSub,
             labels: intensityLabels,
@@ -324,7 +387,7 @@ internal sealed class ControllerSettingsDialog : Form
             });
 
         ledCard = BuildOptionCard(
-            baseY: 334,
+            baseY: 320,
             title: AppStrings.BrightnessTitle,
             subtitle: AppStrings.BrightnessSub,
             labels: brightnessLabels,
@@ -406,6 +469,126 @@ internal sealed class ControllerSettingsDialog : Form
         spkVolCard.Controls.Add(spkVolValueLabel);
         Controls.Add(spkVolCard);
 
+        lightbarCard = new CardPanel();
+        lightbarTitle = new Label
+        {
+            Text = AppStrings.LightbarTitle,
+            BackColor = CardBgColor,
+            UseMnemonic = false,
+            Font = new Font("Segoe UI", 10.2f, FontStyle.Bold),
+            ForeColor = TextPrimary,
+            AutoSize = true
+        };
+        lightbarCard.Controls.Add(lightbarTitle);
+
+        lightbarSub = new Label
+        {
+            Text = AppStrings.LightbarSub,
+            BackColor = CardBgColor,
+            UseMnemonic = false,
+            Font = new Font("Segoe UI", 8.2f),
+            ForeColor = TextSecondary,
+            AutoSize = true
+        };
+        lightbarCard.Controls.Add(lightbarSub);
+
+        lightbarResetBtn = new FlatActionButton
+        {
+            Text = AppStrings.BtnReset,
+            Font = new Font("Segoe UI", 8.2f)
+        };
+        lightbarResetBtn.Click += (_, _) =>
+        {
+            onLightbarChanged(selectedTarget, null, null, null, true);
+            RefreshState();
+        };
+        lightbarCard.Controls.Add(lightbarResetBtn);
+
+        lightbarBadge = new Label
+        {
+            Text = string.Empty,
+            BackColor = CardBgColor,
+            UseMnemonic = false,
+            Font = new Font("Segoe UI", 8.2f, FontStyle.Bold),
+            ForeColor = TextSecondary,
+            TextAlign = ContentAlignment.MiddleRight
+        };
+        lightbarCard.Controls.Add(lightbarBadge);
+
+        for (int i = 0; i < LightbarPresets.Length; i++)
+        {
+            uint rgb = LightbarPresets[i].Rgb;
+            var sw = new ColorSwatchButton
+            {
+                SwatchColor = ColorFromRgb(rgb)
+            };
+            swatchTip.SetToolTip(sw, LightbarPresets[i].Name);
+            sw.Click += (_, _) =>
+            {
+                onLightbarChanged(selectedTarget, LightbarColorMode.Static, rgb, null, false);
+                RefreshState();
+            };
+            lightbarSwatches[i] = sw;
+            lightbarCard.Controls.Add(sw);
+        }
+
+        lightOffBtn = new LightModeChipButton
+        {
+            Text = AppStrings.Off,
+            Kind = LightModeChipKind.Off
+        };
+        lightOffBtn.Click += (_, _) =>
+        {
+            onLightbarChanged(selectedTarget, LightbarColorMode.Off, null, null, false);
+            RefreshState();
+        };
+        lightbarCard.Controls.Add(lightOffBtn);
+
+        lightCustomBtn = new LightModeChipButton
+        {
+            Text = AppStrings.LightbarCustom,
+            Kind = LightModeChipKind.Custom
+        };
+        lightCustomBtn.Click += (_, _) => PickCustomLightbarColor();
+        lightbarCard.Controls.Add(lightCustomBtn);
+
+        lightBatteryBtn = new LightModeChipButton
+        {
+            Text = AppStrings.LightbarBattery,
+            Kind = LightModeChipKind.Battery
+        };
+        lightBatteryBtn.Click += (_, _) =>
+        {
+            onLightbarChanged(selectedTarget, LightbarColorMode.Battery, null, null, false);
+            RefreshState();
+        };
+        lightbarCard.Controls.Add(lightBatteryBtn);
+
+        lightRainbowBtn = new LightModeChipButton
+        {
+            Text = AppStrings.LightbarRainbow,
+            Kind = LightModeChipKind.Rainbow
+        };
+        lightRainbowBtn.Click += (_, _) =>
+        {
+            onLightbarChanged(selectedTarget, LightbarColorMode.Rainbow, null, null, false);
+            RefreshState();
+        };
+        lightbarCard.Controls.Add(lightRainbowBtn);
+
+        lockGamesToggle = new DarkCheckToggle
+        {
+            Text = AppStrings.LightbarLockGames
+        };
+        lockGamesToggle.CheckedChanged += isChecked =>
+        {
+            onLightbarChanged(selectedTarget, null, null, isChecked, false);
+            RefreshState();
+        };
+        lightbarCard.Controls.Add(lockGamesToggle);
+
+        Controls.Add(lightbarCard);
+
         resetPrimaryBtn = new FlatActionButton
         {
             Text = AppStrings.BtnResetDefaults
@@ -442,13 +625,40 @@ internal sealed class ControllerSettingsDialog : Form
         Paint += (_, e) =>
         {
             using var pen = new Pen(DividerColor, Math.Max(1f, dpiScale));
-            int divY = S(554);
+            int divY = S(654);
             e.Graphics.DrawLine(pen, S(22), divY, ClientSize.Width - S(22), divY);
         };
 
         ApplyLayout(dpiScale);
         CenterOnMonitor(launchCursorPos);
         RefreshState();
+    }
+
+    private static Color ColorFromRgb(uint rgb) =>
+        Color.FromArgb(255, (int)((rgb >> 16) & 0xFF), (int)((rgb >> 8) & 0xFF), (int)(rgb & 0xFF));
+
+    private void PickCustomLightbarColor()
+    {
+        bool isPerController = !selectedTarget.IsGlobal;
+        EffectiveFeedback global = getGlobal();
+        ControllerFeedbackOverride? ov = isPerController && !string.IsNullOrEmpty(selectedTarget.HardwareId)
+            ? getOverride(selectedTarget.HardwareId!)
+            : null;
+        uint curRgb = (isPerController ? (ov?.LightbarColor ?? global.LightbarColor) : global.LightbarColor) & 0xFFFFFFu;
+
+        using var cd = new ColorDialog
+        {
+            AllowFullOpen = true,
+            FullOpen = true,
+            AnyColor = true,
+            Color = ColorFromRgb(curRgb)
+        };
+        if (cd.ShowDialog(this) == DialogResult.OK)
+        {
+            uint picked = ((uint)cd.Color.R << 16) | ((uint)cd.Color.G << 8) | cd.Color.B;
+            onLightbarChanged(selectedTarget, LightbarColorMode.Static, picked, null, false);
+            RefreshState();
+        }
     }
 
     private float GetMonitorDpiScale(Point screenPt)
@@ -479,7 +689,7 @@ internal sealed class ControllerSettingsDialog : Form
         SuspendLayout();
 
         int clientW = S(596);
-        int clientH = S(624);
+        int clientH = S(718);
         Rectangle wa = Screen.FromPoint(IsHandleCreated ? Location : launchCursorPos).WorkingArea;
         if (clientH > wa.Height - S(48))
         {
@@ -501,6 +711,7 @@ internal sealed class ControllerSettingsDialog : Form
 
         scopeChip.Size = new Size(S(134), S(24));
         scopeChip.Location = new Point(clientW - padX - scopeChip.Width, S(18));
+        PositionLatencyPill();
 
         targetMenu.Padding = new Padding(S(4));
         targetDropdown.Location = new Point(padX, S(48));
@@ -509,31 +720,74 @@ internal sealed class ControllerSettingsDialog : Form
         identifyBtn.Size = new Size(S(112), S(36));
         identifyBtn.Location = new Point(clientW - padX - identifyBtn.Width, S(48));
 
-        infoLabel.Location = new Point(padX, S(91));
-        infoLabel.Size = new Size(innerW, S(22));
+        infoLabel.Location = new Point(padX, S(90));
+        infoLabel.Size = new Size(innerW, S(20));
 
         LayoutOptionCard(vibCard, padX, innerW);
         LayoutOptionCard(trigCard, padX, innerW);
         LayoutOptionCard(ledCard, padX, innerW);
 
-        spkVolCard.Location = new Point(padX, S(442));
-        spkVolCard.Size = new Size(innerW, S(96));
-        spkVolTitle.Location = new Point(S(16), S(10));
-        spkVolSub.Location = new Point(S(16), S(30));
+        spkVolCard.Location = new Point(padX, S(422));
+        spkVolCard.Size = new Size(innerW, S(92));
+        spkVolTitle.Location = new Point(S(16), S(9));
+        spkVolSub.Location = new Point(S(16), S(28));
         spkVolResetBtn.Size = new Size(S(66), S(24));
-        spkVolResetBtn.Location = new Point(spkVolCard.Width - S(16) - spkVolResetBtn.Width, S(12));
+        spkVolResetBtn.Location = new Point(spkVolCard.Width - S(16) - spkVolResetBtn.Width, S(11));
         spkVolBadge.Size = new Size(S(154), S(22));
-        spkVolBadge.Location = new Point(spkVolResetBtn.Left - spkVolBadge.Width - S(8), S(13));
+        spkVolBadge.Location = new Point(spkVolResetBtn.Left - spkVolBadge.Width - S(8), S(12));
 
         int spkInnerLeft = S(16);
         int valW = S(58);
         int sliderW = spkVolCard.Width - (spkInnerLeft * 2) - valW - S(10);
-        spkVolSlider.Location = new Point(spkInnerLeft, S(52));
+        spkVolSlider.Location = new Point(spkInnerLeft, S(49));
         spkVolSlider.Size = new Size(sliderW, S(32));
-        spkVolValueLabel.Location = new Point(spkVolCard.Width - spkInnerLeft - valW, S(52));
+        spkVolValueLabel.Location = new Point(spkVolCard.Width - spkInnerLeft - valW, S(49));
         spkVolValueLabel.Size = new Size(valW, S(32));
 
-        int footerY = S(568);
+        lightbarCard.Location = new Point(padX, S(524));
+        lightbarCard.Size = new Size(innerW, S(118));
+        lightbarTitle.Location = new Point(S(16), S(9));
+        lightbarSub.Location = new Point(S(16), S(28));
+        lightbarResetBtn.Size = new Size(S(66), S(24));
+        lightbarResetBtn.Location = new Point(lightbarCard.Width - S(16) - lightbarResetBtn.Width, S(11));
+        lightbarBadge.Size = new Size(S(154), S(22));
+        lightbarBadge.Location = new Point(lightbarResetBtn.Left - lightbarBadge.Width - S(8), S(12));
+
+        int lbLeft = S(16);
+        int lbRow1Y = S(49);
+        int lbRow1H = S(26);
+        int swW = S(36);
+        int swGap = S(6);
+        int curX = lbLeft;
+        for (int i = 0; i < lightbarSwatches.Length; i++)
+        {
+            lightbarSwatches[i].Location = new Point(curX, lbRow1Y);
+            lightbarSwatches[i].Size = new Size(swW, lbRow1H);
+            curX += swW + swGap;
+        }
+        curX += S(4);
+        int offW = S(56);
+        lightOffBtn.Location = new Point(curX, lbRow1Y);
+        lightOffBtn.Size = new Size(offW, lbRow1H);
+        curX += offW + swGap;
+        int customW = Math.Max(S(88), lightbarCard.Width - lbLeft - curX);
+        lightCustomBtn.Location = new Point(curX, lbRow1Y);
+        lightCustomBtn.Size = new Size(customW, lbRow1H);
+
+        int lbRow2Y = S(83);
+        int lbRow2H = S(25);
+        int batW = S(104);
+        int rbwW = S(108);
+        lightBatteryBtn.Location = new Point(lbLeft, lbRow2Y);
+        lightBatteryBtn.Size = new Size(batW, lbRow2H);
+        lightRainbowBtn.Location = new Point(lightBatteryBtn.Right + S(8), lbRow2Y);
+        lightRainbowBtn.Size = new Size(rbwW, lbRow2H);
+
+        int toggleW = S(196);
+        lockGamesToggle.Location = new Point(lightbarCard.Width - lbLeft - toggleW, lbRow2Y);
+        lockGamesToggle.Size = new Size(toggleW, lbRow2H);
+
+        int footerY = S(668);
         resetPrimaryBtn.Size = new Size(S(154), S(34));
         resetPrimaryBtn.Location = new Point(padX, footerY);
 
@@ -549,13 +803,13 @@ internal sealed class ControllerSettingsDialog : Form
     private void LayoutOptionCard(OptionCardRefs r, int padX, int cardW)
     {
         r.Card.Location = new Point(padX, S(r.BaseY));
-        r.Card.Size = new Size(cardW, S(96));
-        r.Title.Location = new Point(S(16), S(10));
-        r.Subtitle.Location = new Point(S(16), S(30));
+        r.Card.Size = new Size(cardW, S(92));
+        r.Title.Location = new Point(S(16), S(9));
+        r.Subtitle.Location = new Point(S(16), S(28));
         r.ResetBtn.Size = new Size(S(66), S(24));
-        r.ResetBtn.Location = new Point(cardW - S(16) - r.ResetBtn.Width, S(12));
+        r.ResetBtn.Location = new Point(cardW - S(16) - r.ResetBtn.Width, S(11));
         r.Badge.Size = new Size(S(154), S(22));
-        r.Badge.Location = new Point(r.ResetBtn.Left - r.Badge.Width - S(8), S(13));
+        r.Badge.Location = new Point(r.ResetBtn.Left - r.Badge.Width - S(8), S(12));
 
         int count = r.Buttons.Length;
         int gap = S(8);
@@ -584,7 +838,7 @@ internal sealed class ControllerSettingsDialog : Form
         }
 
         int curX = innerLeft;
-        int btnY = S(52);
+        int btnY = S(49);
         int btnH = S(32);
         for (int i = 0; i < count; i++)
         {
@@ -739,6 +993,9 @@ internal sealed class ControllerSettingsDialog : Form
         if (disposing)
         {
             targetMenu.Dispose();
+            latencyTimer.Stop();
+            latencyTimer.Dispose();
+            swatchTip.Dispose();
         }
         base.Dispose(disposing);
     }
@@ -833,6 +1090,9 @@ internal sealed class ControllerSettingsDialog : Form
         IntensityLevel activeTrig = isPerController ? (ov?.TriggerEffect ?? global.TriggerEffect) : global.TriggerEffect;
         IndicatorBrightnessLevel activeLed = isPerController ? (ov?.Brightness ?? global.Brightness) : global.Brightness;
         int activeSpkVol = Math.Clamp(isPerController ? (ov?.SpeakerVolume ?? global.SpeakerVolume) : global.SpeakerVolume, 0, 100);
+        LightbarColorMode activeLightMode = isPerController ? (ov?.LightbarMode ?? global.LightbarMode) : global.LightbarMode;
+        uint activeLightRgb = (isPerController ? (ov?.LightbarColor ?? global.LightbarColor) : global.LightbarColor) & 0xFFFFFFu;
+        bool activeLockGames = isPerController ? (ov?.LockLightbarInGames ?? global.LockLightbarInGames) : global.LockLightbarInGames;
 
         for (int i = 0; i < vibButtons.Length; i++) vibButtons[i].IsSelected = i == (int)activeVib;
         for (int i = 0; i < trigButtons.Length; i++) trigButtons[i].IsSelected = i == (int)activeTrig;
@@ -841,11 +1101,26 @@ internal sealed class ControllerSettingsDialog : Form
         spkVolValueLabel.Text = $"{activeSpkVol}%";
         spkVolValueLabel.ForeColor = activeSpkVol > 0 ? CyanAccent : TextSecondary;
 
+        bool matchedPreset = false;
+        for (int i = 0; i < LightbarPresets.Length; i++)
+        {
+            bool isMatch = activeLightMode == LightbarColorMode.Static && LightbarPresets[i].Rgb == activeLightRgb;
+            lightbarSwatches[i].IsSelected = isMatch;
+            if (isMatch) matchedPreset = true;
+        }
+        lightOffBtn.IsSelected = activeLightMode == LightbarColorMode.Off;
+        lightCustomBtn.PreviewColor = ColorFromRgb(activeLightRgb);
+        lightCustomBtn.IsSelected = activeLightMode == LightbarColorMode.Static && !matchedPreset;
+        lightBatteryBtn.IsSelected = activeLightMode == LightbarColorMode.Battery;
+        lightRainbowBtn.IsSelected = activeLightMode == LightbarColorMode.Rainbow;
+        lockGamesToggle.SetCheckedSilent(activeLockGames);
+
         Text = isPerController
             ? AppStrings.CtrlSettingsTitleFor(selectedTarget.DisplayName)
             : AppStrings.CtrlSettingsTitle;
 
         scopeChip.Text = isPerController ? AppStrings.ScopePerController : AppStrings.ScopeGlobal;
+        RefreshLatencyBadge();
 
         int padX = S(22);
         int innerW = S(596) - (padX * 2);
@@ -864,10 +1139,12 @@ internal sealed class ControllerSettingsDialog : Form
 
         if (isPerController)
         {
+            bool hasLightOv = ov != null && (ov.LightbarMode.HasValue || ov.LightbarColor.HasValue || ov.LockLightbarInGames.HasValue);
             ApplyRowState(vibCard.Badge, vibCard.ResetBtn, ov?.Vibration.HasValue == true, AppStrings.BadgeCustom, AppStrings.BadgeUsingGlobal);
             ApplyRowState(trigCard.Badge, trigCard.ResetBtn, ov?.TriggerEffect.HasValue == true, AppStrings.BadgeCustom, AppStrings.BadgeUsingGlobal);
             ApplyRowState(ledCard.Badge, ledCard.ResetBtn, ov?.Brightness.HasValue == true, AppStrings.BadgeCustom, AppStrings.BadgeUsingGlobal);
             ApplyRowState(spkVolBadge, spkVolResetBtn, ov?.SpeakerVolume.HasValue == true, AppStrings.BadgeCustom, AppStrings.BadgeUsingGlobal);
+            ApplyRowState(lightbarBadge, lightbarResetBtn, hasLightOv, AppStrings.BadgeCustom, AppStrings.BadgeUsingGlobal);
 
             infoLabel.Text = AppStrings.CtrlSettingsSubPer;
             resetPrimaryBtn.Text = AppStrings.BtnResetToGlobal;
@@ -876,10 +1153,16 @@ internal sealed class ControllerSettingsDialog : Form
         }
         else
         {
+            bool lightModified =
+                global.LightbarMode != LightbarColorMode.Static ||
+                (global.LightbarColor & 0xFFFFFFu) != ControllerFeedbackHelper.DefaultLightbarColor ||
+                global.LockLightbarInGames;
+
             ApplyRowState(vibCard.Badge, vibCard.ResetBtn, global.Vibration != IntensityLevel.Strong, AppStrings.BadgeModified, AppStrings.BadgePs5Default);
             ApplyRowState(trigCard.Badge, trigCard.ResetBtn, global.TriggerEffect != IntensityLevel.Strong, AppStrings.BadgeModified, AppStrings.BadgePs5Default);
             ApplyRowState(ledCard.Badge, ledCard.ResetBtn, global.Brightness != IndicatorBrightnessLevel.Bright, AppStrings.BadgeModified, AppStrings.BadgePs5Default);
             ApplyRowState(spkVolBadge, spkVolResetBtn, global.SpeakerVolume != 100, AppStrings.BadgeModified, AppStrings.BadgePs5Default);
+            ApplyRowState(lightbarBadge, lightbarResetBtn, lightModified, AppStrings.BadgeModified, AppStrings.BadgePs5Default);
 
             infoLabel.Text = overrideCount > 0
                 ? AppStrings.CtrlSettingsSubGlobalCustom(overrideCount)
@@ -889,7 +1172,8 @@ internal sealed class ControllerSettingsDialog : Form
                 global.Vibration != IntensityLevel.Strong ||
                 global.TriggerEffect != IntensityLevel.Strong ||
                 global.Brightness != IndicatorBrightnessLevel.Bright ||
-                global.SpeakerVolume != 100;
+                global.SpeakerVolume != 100 ||
+                lightModified;
             resetPrimaryBtn.Text = AppStrings.BtnResetDefaults;
             resetPrimaryBtn.Enabled = globalModified;
 
@@ -900,6 +1184,29 @@ internal sealed class ControllerSettingsDialog : Form
             resetAllControllersBtn.IsDanger = overrideCount > 0;
             resetAllControllersBtn.Enabled = overrideCount > 0;
         }
+    }
+
+    private void PositionLatencyPill()
+    {
+        int h = S(24);
+        int maxW = Math.Max(S(140), scopeChip.Left - S(8) - titleLbl.Right - S(10));
+        int w = latencyPill.ComputePreferredWidth(maxW, dpiScale);
+        latencyPill.Size = new Size(w, h);
+        latencyPill.Location = new Point(scopeChip.Left - S(8) - w, S(18));
+    }
+
+    private void RefreshLatencyBadge()
+    {
+        if (IsDisposed) return;
+        LatencySnapshot snap = getLatency(selectedTarget);
+        if (!snap.Visible || string.IsNullOrEmpty(snap.DisplayText))
+        {
+            latencyPill.Visible = false;
+            return;
+        }
+        latencyPill.UpdateSnapshot(snap.DisplayText, snap.Severity);
+        PositionLatencyPill();
+        latencyPill.Visible = true;
     }
 
     private static void ApplyRowState(Label badge, FlatActionButton resetBtn, bool isActive, string activeText, string defaultText)
@@ -922,6 +1229,333 @@ internal sealed class ControllerSettingsDialog : Form
         return path;
     }
 
+    private sealed class LatencyPillBadge : Control
+    {
+        private string displayText = string.Empty;
+        private int severity;
+
+        public LatencyPillBadge()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            Font = new Font("Segoe UI", 8.0f, FontStyle.Bold);
+        }
+
+        private new float Scale => DeviceDpi >= 96 ? DeviceDpi / 96f : 1f;
+        private int Sc(float px) => (int)Math.Round(px * Scale);
+
+        public void UpdateSnapshot(string text, int sev)
+        {
+            if (displayText != text || severity != sev)
+            {
+                displayText = text;
+                severity = sev;
+                Invalidate();
+            }
+        }
+
+        public int ComputePreferredWidth(int maxWidth, float scale)
+        {
+            float s = Math.Max(1f, scale);
+            Size sz = TextRenderer.MeasureText(displayText, Font, new Size(int.MaxValue, Math.Max(16, Height)), TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+            int w = (int)Math.Round(10 * s) + (int)Math.Round(6 * s) + (int)Math.Round(6 * s) + sz.Width + (int)Math.Round(12 * s);
+            return Math.Min(maxWidth, Math.Max((int)Math.Round(64 * s), w));
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(BgColor);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            (Color fillCol, Color borderCol, Color dotCol, Color txtCol) = severity switch
+            {
+                1 => (Color.FromArgb(18, 46, 42), Color.FromArgb(42, 108, 90), Color.FromArgb(95, 224, 160), Color.FromArgb(156, 242, 202)),
+                2 => (Color.FromArgb(50, 42, 22), Color.FromArgb(124, 98, 46), Color.FromArgb(246, 200, 110), Color.FromArgb(255, 224, 158)),
+                3 => (Color.FromArgb(56, 24, 34), Color.FromArgb(142, 62, 74), Color.FromArgb(245, 140, 148), Color.FromArgb(255, 182, 188)),
+                _ => (Color.FromArgb(22, 30, 50), Color.FromArgb(44, 59, 92), TextSecondary, TextSecondary)
+            };
+
+            var rect = new Rectangle(1, 1, Math.Max(4, Width - 3), Math.Max(4, Height - 3));
+            using GraphicsPath path = CreateRoundedPath(rect, Sc(6));
+            using (var fill = new SolidBrush(fillCol)) g.FillPath(fill, path);
+            using (var pen = new Pen(borderCol, Math.Max(1f, Scale))) g.DrawPath(pen, path);
+
+            int dotSz = Sc(6);
+            int dotX = Sc(9);
+            int dotY = (Height - dotSz) / 2;
+            using (var dotBrush = new SolidBrush(dotCol)) g.FillEllipse(dotBrush, dotX, dotY, dotSz, dotSz);
+
+            int textX = dotX + dotSz + Sc(6);
+            var textRect = new Rectangle(textX, 0, Math.Max(4, Width - textX - Sc(6)), Height);
+            TextRenderer.DrawText(
+                g,
+                displayText,
+                Font,
+                textRect,
+                txtCol,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+        }
+    }
+
+    private sealed class ColorSwatchButton : Control
+    {
+        private bool selected;
+        private bool hovered;
+        private Color swatchColor = Color.FromArgb(47, 107, 255);
+
+        public Color SwatchColor
+        {
+            get => swatchColor;
+            set { swatchColor = value; Invalidate(); }
+        }
+
+        public bool IsSelected
+        {
+            get => selected;
+            set
+            {
+                if (selected != value)
+                {
+                    selected = value;
+                    Invalidate();
+                }
+            }
+        }
+
+        public ColorSwatchButton()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            Cursor = Cursors.Hand;
+        }
+
+        private new float Scale => DeviceDpi >= 96 ? DeviceDpi / 96f : 1f;
+        private int Sc(float px) => (int)Math.Round(px * Scale);
+
+        protected override void OnMouseEnter(EventArgs e) { hovered = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hovered = false; Invalidate(); base.OnMouseLeave(e); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(CardBgColor);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            float pw = Math.Max(1.4f, 1.5f * Scale);
+            var outer = new Rectangle(1, 1, Math.Max(4, Width - 3), Math.Max(4, Height - 3));
+
+            if (selected || hovered)
+            {
+                using GraphicsPath ringPath = CreateRoundedPath(outer, Sc(7));
+                using var ringPen = new Pen(selected ? CyanAccent : Color.FromArgb(120, 150, 198), pw);
+                g.DrawPath(ringPen, ringPath);
+            }
+
+            int inset = Sc(3.5f);
+            var inner = new Rectangle(outer.X + inset, outer.Y + inset, Math.Max(4, outer.Width - inset * 2), Math.Max(4, outer.Height - inset * 2));
+            using GraphicsPath fillPath = CreateRoundedPath(inner, Sc(4.5f));
+            using var fillBrush = new SolidBrush(swatchColor);
+            g.FillPath(fillBrush, fillPath);
+            using var subtlePen = new Pen(Color.FromArgb(70, 255, 255, 255), Math.Max(1f, Scale * 0.8f));
+            g.DrawPath(subtlePen, fillPath);
+        }
+    }
+
+    private enum LightModeChipKind
+    {
+        Off,
+        Custom,
+        Battery,
+        Rainbow
+    }
+
+    private sealed class LightModeChipButton : Control
+    {
+        private bool selected;
+        private bool hovered;
+        private Color previewColor = Color.FromArgb(47, 107, 255);
+
+        public LightModeChipKind Kind { get; set; }
+
+        public Color PreviewColor
+        {
+            get => previewColor;
+            set { previewColor = value; Invalidate(); }
+        }
+
+        public bool IsSelected
+        {
+            get => selected;
+            set
+            {
+                if (selected != value)
+                {
+                    selected = value;
+                    Invalidate();
+                }
+            }
+        }
+
+        public LightModeChipButton()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            Cursor = Cursors.Hand;
+            Font = new Font("Segoe UI", 8.3f);
+        }
+
+        private new float Scale => DeviceDpi >= 96 ? DeviceDpi / 96f : 1f;
+        private int Sc(float px) => (int)Math.Round(px * Scale);
+
+        protected override void OnMouseEnter(EventArgs e) { hovered = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hovered = false; Invalidate(); base.OnMouseLeave(e); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(CardBgColor);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            var rect = new Rectangle(1, 1, Math.Max(4, Width - 3), Math.Max(4, Height - 3));
+            using GraphicsPath path = CreateRoundedPath(rect, Sc(7));
+            Color bg = selected ? PillSelectedBg : (hovered ? PillHoverBg : PillBg);
+            Color border = selected ? CyanAccent : (hovered ? Color.FromArgb(78, 104, 152) : PillBorder);
+
+            using (var fill = new SolidBrush(bg)) g.FillPath(fill, path);
+            using (var pen = new Pen(border, selected ? Math.Max(1.3f, 1.4f * Scale) : Math.Max(1f, Scale))) g.DrawPath(pen, path);
+
+            int dotSz = Sc(10);
+            int dotX = Sc(9);
+            int dotY = (Height - dotSz) / 2;
+            var dotRect = new Rectangle(dotX, dotY, dotSz, dotSz);
+
+            if (Kind == LightModeChipKind.Off)
+            {
+                using var ring = new Pen(selected ? CyanAccent : TextSecondary, Math.Max(1.2f, 1.3f * Scale));
+                g.DrawEllipse(ring, dotRect);
+                g.DrawLine(ring, dotRect.Left + Sc(2), dotRect.Bottom - Sc(2), dotRect.Right - Sc(2), dotRect.Top + Sc(2));
+            }
+            else if (Kind == LightModeChipKind.Custom)
+            {
+                using var b = new SolidBrush(previewColor);
+                g.FillEllipse(b, dotRect);
+                using var ring = new Pen(Color.FromArgb(140, 255, 255, 255), Math.Max(1f, Scale * 0.9f));
+                g.DrawEllipse(ring, dotRect);
+            }
+            else if (Kind == LightModeChipKind.Battery)
+            {
+                using var grad = new LinearGradientBrush(dotRect, Color.FromArgb(46, 229, 141), Color.FromArgb(255, 196, 61), 0f);
+                g.FillEllipse(grad, dotRect);
+            }
+            else if (Kind == LightModeChipKind.Rainbow)
+            {
+                using var grad = new LinearGradientBrush(dotRect, Color.Red, Color.Blue, 0f);
+                grad.InterpolationColors = new ColorBlend
+                {
+                    Colors = new[]
+                    {
+                        Color.FromArgb(255, 68, 92),
+                        Color.FromArgb(255, 210, 64),
+                        Color.FromArgb(46, 229, 141),
+                        Color.FromArgb(0, 200, 255),
+                        Color.FromArgb(165, 100, 255)
+                    },
+                    Positions = new[] { 0f, 0.25f, 0.5f, 0.75f, 1f }
+                };
+                g.FillEllipse(grad, dotRect);
+            }
+
+            int textX = dotRect.Right + Sc(6);
+            var textRect = new Rectangle(textX, 0, Math.Max(4, Width - textX - Sc(6)), Height);
+            TextRenderer.DrawText(
+                g,
+                Text,
+                Font,
+                textRect,
+                selected ? TextPrimary : Color.FromArgb(204, 216, 236),
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+        }
+    }
+
+    private sealed class DarkCheckToggle : Control
+    {
+        private bool isChecked;
+        private bool hovered;
+
+        public event Action<bool>? CheckedChanged;
+
+        public DarkCheckToggle()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            Cursor = Cursors.Hand;
+            Font = new Font("Segoe UI", 8.4f);
+        }
+
+        private new float Scale => DeviceDpi >= 96 ? DeviceDpi / 96f : 1f;
+        private int Sc(float px) => (int)Math.Round(px * Scale);
+
+        public void SetCheckedSilent(bool next)
+        {
+            if (isChecked != next)
+            {
+                isChecked = next;
+                Invalidate();
+            }
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { hovered = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hovered = false; Invalidate(); base.OnMouseLeave(e); }
+
+        protected override void OnClick(EventArgs e)
+        {
+            base.OnClick(e);
+            isChecked = !isChecked;
+            Invalidate();
+            CheckedChanged?.Invoke(isChecked);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(CardBgColor);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            Size textSize = TextRenderer.MeasureText(g, Text, Font, new Size(int.MaxValue, Height), TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+            int boxSz = Sc(15);
+            int gap = Sc(7);
+            int totalW = boxSz + gap + textSize.Width + Sc(2);
+            int startX = Math.Max(0, Width - totalW);
+            int boxY = (Height - boxSz) / 2;
+            var boxRect = new Rectangle(startX, boxY, boxSz, boxSz);
+
+            using GraphicsPath boxPath = CreateRoundedPath(boxRect, Sc(4));
+            Color boxBg = isChecked ? Color.FromArgb(46, 134, 230) : (hovered ? PillHoverBg : PillBg);
+            Color boxBorder = isChecked ? CyanAccent : (hovered ? Color.FromArgb(88, 118, 168) : PillBorder);
+            using (var fill = new SolidBrush(boxBg)) g.FillPath(fill, boxPath);
+            using (var pen = new Pen(boxBorder, Math.Max(1.1f, 1.2f * Scale))) g.DrawPath(pen, boxPath);
+
+            if (isChecked)
+            {
+                using var checkPen = new Pen(Color.White, Math.Max(1.6f, 1.8f * Scale))
+                {
+                    StartCap = LineCap.Round,
+                    EndCap = LineCap.Round,
+                    LineJoin = LineJoin.Round
+                };
+                PointF p1 = new(boxRect.X + boxSz * 0.24f, boxRect.Y + boxSz * 0.53f);
+                PointF p2 = new(boxRect.X + boxSz * 0.44f, boxRect.Y + boxSz * 0.72f);
+                PointF p3 = new(boxRect.X + boxSz * 0.77f, boxRect.Y + boxSz * 0.30f);
+                g.DrawLines(checkPen, new[] { p1, p2, p3 });
+            }
+
+            var textRect = new Rectangle(boxRect.Right + gap, 0, Math.Max(4, Width - (boxRect.Right + gap)), Height);
+            TextRenderer.DrawText(
+                g,
+                Text,
+                Font,
+                textRect,
+                isChecked ? TextPrimary : (hovered ? Color.FromArgb(224, 234, 250) : TextSecondary),
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+        }
+    }
     private sealed class VolumeSlider : Control
     {
         private const int Step = 10;
@@ -939,7 +1573,7 @@ internal sealed class ControllerSettingsDialog : Form
             TabStop = true;
         }
 
-        private float Scale => DeviceDpi >= 96 ? DeviceDpi / 96f : 1f;
+        private new float Scale => DeviceDpi >= 96 ? DeviceDpi / 96f : 1f;
         private int Sc(float px) => (int)Math.Round(px * Scale);
 
         public void SetValueSilent(int next)
