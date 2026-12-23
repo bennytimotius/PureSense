@@ -793,6 +793,11 @@ internal sealed class PureTrayContext : ApplicationContext
         int slotNum = g.SlotNumber;
         bool next = !GetEffectiveSpeaker(hwId);
         speakerOverrides[hwId] = next;
+        if (next && GetEffectiveFeedback(hwId).SpeakerVolume <= 0)
+        {
+            ControllerFeedbackOverride cur = feedbackOverrides.TryGetValue(hwId, out var ex) && ex != null ? ex : new ControllerFeedbackOverride();
+            feedbackOverrides[hwId] = cur with { SpeakerVolume = 100 };
+        }
         PersistSettings();
         WriteLog($"P{slotNum} ({hwId}): speaker -> {next}");
         _ = Task.Run(() => manager.Host(slotNum).ApplySpeaker(MakeSpeakerSettings(next, GetEffectiveFeedback(hwId).SpeakerVolume)));
@@ -1210,7 +1215,9 @@ internal sealed class PureTrayContext : ApplicationContext
 
     private void ToggleSpeaker()
     {
-        settings = settings with { SpeakerEnabled = !settings.SpeakerEnabled };
+        bool nextSpk = !settings.SpeakerEnabled;
+        int nextVol = (nextSpk && settings.GlobalSpeakerVolume <= 0) ? 100 : settings.GlobalSpeakerVolume;
+        settings = settings with { SpeakerEnabled = nextSpk, GlobalSpeakerVolume = nextVol };
         speakerItem.Checked = settings.SpeakerEnabled;
         SaveSettings(settings);
         WriteLog($"global speaker -> {settings.SpeakerEnabled}");
@@ -1597,18 +1604,82 @@ internal sealed class PureTrayContext : ApplicationContext
                 if (target.IsGlobal)
                 {
                     int next = Math.Clamp(vol ?? 100, 0, 100);
-                    settings = settings with { GlobalSpeakerVolume = next };
+                    bool nextEnabled = next > 0;
+                    settings = settings with
+                    {
+                        GlobalSpeakerVolume = next,
+                        SpeakerEnabled = nextEnabled
+                    };
+                    speakerItem.Checked = nextEnabled;
                     PersistSettings();
-                    WriteLog($"global speaker volume -> {next}%");
+                    WriteLog($"global speaker volume -> {next}% (enabled={nextEnabled})");
                     ApplyFeedbackToAllHosts();
-                    PreviewSpeakerVolume(target);
+                    if (nextEnabled) PreviewSpeakerVolume(target);
                     uiDirty = true;
                 }
                 else
                 {
                     int? next = vol.HasValue ? Math.Clamp(vol.Value, 0, 100) : null;
+                    if (next.HasValue)
+                    {
+                        if (next.Value > 0)
+                        {
+                            if (!settings.SpeakerEnabled)
+                            {
+                                settings = settings with { SpeakerEnabled = true };
+                                speakerItem.Checked = true;
+                            }
+                            speakerOverrides[target.HardwareId!] = true;
+                        }
+                        else
+                        {
+                            speakerOverrides[target.HardwareId!] = false;
+                        }
+                    }
                     UpdateControllerFeedbackOverride(target.HardwareId!, target.SlotNumber, cur => cur with { SpeakerVolume = next }, $"speaker volume -> {(next.HasValue ? $"{next}%" : "Global")}");
-                    PreviewSpeakerVolume(target);
+                    if (!next.HasValue || next.Value > 0) PreviewSpeakerVolume(target);
+                }
+            },
+            getSpeakerEnabled: target => target.IsGlobal ? settings.SpeakerEnabled : GetEffectiveSpeaker(target.HardwareId),
+            onSpeakerEnabledChanged: (target, enable) =>
+            {
+                if (target.IsGlobal)
+                {
+                    int vol = settings.GlobalSpeakerVolume;
+                    if (enable && vol <= 0) vol = 100;
+                    settings = settings with
+                    {
+                        SpeakerEnabled = enable,
+                        GlobalSpeakerVolume = vol
+                    };
+                    speakerItem.Checked = enable;
+                    PersistSettings();
+                    WriteLog($"global speaker -> {enable} (vol={vol}%)");
+                    ApplyFeedbackToAllHosts();
+                    if (enable) PreviewSpeakerVolume(target);
+                    uiDirty = true;
+                }
+                else if (!string.IsNullOrEmpty(target.HardwareId))
+                {
+                    string hwId = target.HardwareId!;
+                    if (enable && !settings.SpeakerEnabled)
+                    {
+                        settings = settings with { SpeakerEnabled = true };
+                        speakerItem.Checked = true;
+                    }
+                    speakerOverrides[hwId] = enable;
+                    if (enable && GetEffectiveFeedback(hwId).SpeakerVolume <= 0)
+                    {
+                        UpdateControllerFeedbackOverride(hwId, target.SlotNumber, cur => cur with { SpeakerVolume = 100 }, "speaker enabled (vol -> 100%)");
+                    }
+                    else
+                    {
+                        PersistSettings();
+                        WriteLog($"P{target.SlotNumber} ({hwId}): speaker -> {enable}");
+                        _ = Task.Run(() => ApplyFeedbackForSlot(target.SlotNumber, hwId));
+                        uiDirty = true;
+                    }
+                    if (enable) PreviewSpeakerVolume(target);
                 }
             },
             onLightbarChanged: (target, mode, color, lockInGames, clearOverride) =>

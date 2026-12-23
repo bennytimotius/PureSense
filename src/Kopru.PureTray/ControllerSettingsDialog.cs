@@ -153,6 +153,8 @@ internal sealed class ControllerSettingsDialog : Form
     private readonly Func<string, ControllerFeedbackOverride?> getOverride;
     private readonly Func<int> getOverrideCount;
     private readonly Func<ControllerTargetItem, LatencySnapshot> getLatency;
+    private readonly Func<ControllerTargetItem, bool> getSpeakerEnabled;
+    private readonly Action<ControllerTargetItem, bool> onSpeakerEnabledChanged;
     private readonly Action<ControllerTargetItem, IntensityLevel?> onVibrationChanged;
     private readonly Action<ControllerTargetItem, IntensityLevel?> onTriggerChanged;
     private readonly Action<ControllerTargetItem, IndicatorBrightnessLevel?> onBrightnessChanged;
@@ -190,6 +192,7 @@ internal sealed class ControllerSettingsDialog : Form
     private readonly Label spkVolSub;
     private readonly Label spkVolBadge;
     private readonly FlatActionButton spkVolResetBtn;
+    private readonly SpeakerToggleButton spkMuteBtn;
     private readonly VolumeSlider spkVolSlider;
     private readonly Label spkVolValueLabel;
 
@@ -222,6 +225,8 @@ internal sealed class ControllerSettingsDialog : Form
         Action<ControllerTargetItem, IntensityLevel?> onTriggerChanged,
         Action<ControllerTargetItem, IndicatorBrightnessLevel?> onBrightnessChanged,
         Action<ControllerTargetItem, int?> onSpeakerVolumeChanged,
+        Func<ControllerTargetItem, bool> getSpeakerEnabled,
+        Action<ControllerTargetItem, bool> onSpeakerEnabledChanged,
         Action<ControllerTargetItem, LightbarColorMode?, uint?, bool?, bool> onLightbarChanged,
         Action<ControllerTargetItem> onResetTarget,
         Action onResetAllControllers,
@@ -236,6 +241,8 @@ internal sealed class ControllerSettingsDialog : Form
         this.onTriggerChanged = onTriggerChanged;
         this.onBrightnessChanged = onBrightnessChanged;
         this.onSpeakerVolumeChanged = onSpeakerVolumeChanged;
+        this.getSpeakerEnabled = getSpeakerEnabled;
+        this.onSpeakerEnabledChanged = onSpeakerEnabledChanged;
         this.onLightbarChanged = onLightbarChanged;
         this.onResetTarget = onResetTarget;
         this.onResetAllControllers = onResetAllControllers;
@@ -448,6 +455,14 @@ internal sealed class ControllerSettingsDialog : Form
             TextAlign = ContentAlignment.MiddleRight
         };
         spkVolCard.Controls.Add(spkVolBadge);
+
+        spkMuteBtn = new SpeakerToggleButton();
+        spkMuteBtn.Click += (_, _) =>
+        {
+            onSpeakerEnabledChanged(selectedTarget, !spkMuteBtn.IsSpeakerOn);
+            RefreshState();
+        };
+        spkVolCard.Controls.Add(spkMuteBtn);
 
         spkVolSlider = new VolumeSlider();
         spkVolSlider.ValueChanged += vol =>
@@ -737,9 +752,14 @@ internal sealed class ControllerSettingsDialog : Form
         spkVolBadge.Location = new Point(spkVolResetBtn.Left - spkVolBadge.Width - S(8), S(12));
 
         int spkInnerLeft = S(16);
-        int valW = S(58);
-        int sliderW = spkVolCard.Width - (spkInnerLeft * 2) - valW - S(10);
-        spkVolSlider.Location = new Point(spkInnerLeft, S(49));
+        int muteW = S(30);
+        int muteH = S(28);
+        int valW = S(52);
+        spkMuteBtn.Location = new Point(spkInnerLeft, S(51));
+        spkMuteBtn.Size = new Size(muteW, muteH);
+        int sliderLeft = spkMuteBtn.Right + S(8);
+        int sliderW = spkVolCard.Width - spkInnerLeft - valW - S(8) - sliderLeft;
+        spkVolSlider.Location = new Point(sliderLeft, S(49));
         spkVolSlider.Size = new Size(sliderW, S(32));
         spkVolValueLabel.Location = new Point(spkVolCard.Width - spkInnerLeft - valW, S(49));
         spkVolValueLabel.Size = new Size(valW, S(32));
@@ -1097,9 +1117,11 @@ internal sealed class ControllerSettingsDialog : Form
         for (int i = 0; i < vibButtons.Length; i++) vibButtons[i].IsSelected = i == (int)activeVib;
         for (int i = 0; i < trigButtons.Length; i++) trigButtons[i].IsSelected = i == (int)activeTrig;
         for (int i = 0; i < ledButtons.Length; i++) ledButtons[i].IsSelected = i == (int)activeLed;
-        spkVolSlider.SetValueSilent(activeSpkVol);
-        spkVolValueLabel.Text = $"{activeSpkVol}%";
-        spkVolValueLabel.ForeColor = activeSpkVol > 0 ? CyanAccent : TextSecondary;
+        bool spkOn = getSpeakerEnabled(selectedTarget) && activeSpkVol > 0;
+        spkMuteBtn.IsSpeakerOn = spkOn;
+        spkVolSlider.SetValueSilent(spkOn ? activeSpkVol : 0);
+        spkVolValueLabel.Text = spkOn ? $"{activeSpkVol}%" : AppStrings.Off;
+        spkVolValueLabel.ForeColor = spkOn ? CyanAccent : TextSecondary;
 
         bool matchedPreset = false;
         for (int i = 0; i < LightbarPresets.Length; i++)
@@ -1198,6 +1220,11 @@ internal sealed class ControllerSettingsDialog : Form
     private void RefreshLatencyBadge()
     {
         if (IsDisposed) return;
+        bool curSpkOn = getSpeakerEnabled(selectedTarget);
+        if (curSpkOn != spkMuteBtn.IsSpeakerOn)
+        {
+            RefreshState();
+        }
         LatencySnapshot snap = getLatency(selectedTarget);
         if (!snap.Visible || string.IsNullOrEmpty(snap.DisplayText))
         {
@@ -1227,6 +1254,94 @@ internal sealed class ControllerSettingsDialog : Form
         path.AddArc(rect.X, rect.Bottom - d, d, d, 90, 90);
         path.CloseFigure();
         return path;
+    }
+
+    private sealed class SpeakerToggleButton : Control
+    {
+        private bool speakerOn = true;
+        private bool hovered;
+
+        public bool IsSpeakerOn
+        {
+            get => speakerOn;
+            set
+            {
+                if (speakerOn != value)
+                {
+                    speakerOn = value;
+                    Invalidate();
+                }
+            }
+        }
+
+        public SpeakerToggleButton()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            Cursor = Cursors.Hand;
+        }
+
+        private new float Scale => DeviceDpi >= 96 ? DeviceDpi / 96f : 1f;
+        private int Sc(float px) => (int)Math.Round(px * Scale);
+
+        protected override void OnMouseEnter(EventArgs e) { hovered = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hovered = false; Invalidate(); base.OnMouseLeave(e); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(CardBgColor);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            var rect = new Rectangle(1, 1, Math.Max(4, Width - 3), Math.Max(4, Height - 3));
+            using GraphicsPath path = CreateRoundedPath(rect, Sc(7));
+            Color bg = speakerOn
+                ? (hovered ? PillHoverBg : PillSelectedBg)
+                : (hovered ? Color.FromArgb(68, 28, 38) : PillBg);
+            Color border = speakerOn
+                ? (hovered ? CyanAccent : Color.FromArgb(52, 130, 175))
+                : (hovered ? DangerBorder : PillBorder);
+
+            using (var fill = new SolidBrush(bg)) g.FillPath(fill, path);
+            using (var pen = new Pen(border, Math.Max(1f, Scale))) g.DrawPath(pen, path);
+
+            float cx = Width * 0.5f;
+            float cy = Height * 0.5f;
+            float u = Scale;
+            Color iconCol = speakerOn ? CyanAccent : TextSecondary;
+
+            // Speaker body + cone
+            PointF[] body =
+            {
+                new(cx - 6.5f * u, cy - 2.3f * u),
+                new(cx - 3.2f * u, cy - 2.3f * u),
+                new(cx + 0.6f * u, cy - 5.4f * u),
+                new(cx + 0.6f * u, cy + 5.4f * u),
+                new(cx - 3.2f * u, cy + 2.3f * u),
+                new(cx - 6.5f * u, cy + 2.3f * u)
+            };
+            using (var b = new SolidBrush(iconCol)) g.FillPolygon(b, body);
+
+            if (speakerOn)
+            {
+                using var wavePen = new Pen(CyanAccent, Math.Max(1.3f, 1.4f * u))
+                {
+                    StartCap = LineCap.Round,
+                    EndCap = LineCap.Round
+                };
+                g.DrawArc(wavePen, cx - 1.5f * u, cy - 3.3f * u, 5.8f * u, 6.6f * u, -48, 96);
+                g.DrawArc(wavePen, cx - 1.0f * u, cy - 5.5f * u, 8.6f * u, 11.0f * u, -48, 96);
+            }
+            else
+            {
+                using var xPen = new Pen(DangerText, Math.Max(1.5f, 1.6f * u))
+                {
+                    StartCap = LineCap.Round,
+                    EndCap = LineCap.Round
+                };
+                g.DrawLine(xPen, cx + 2.5f * u, cy - 2.8f * u, cx + 6.8f * u, cy + 2.8f * u);
+                g.DrawLine(xPen, cx + 6.8f * u, cy - 2.8f * u, cx + 2.5f * u, cy + 2.8f * u);
+            }
+        }
     }
 
     private sealed class LatencyPillBadge : Control
