@@ -394,6 +394,19 @@ internal sealed class PureTrayContext : ApplicationContext
             Visible = true
         };
 
+        trayIcon.MouseDoubleClick += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Left || exiting) return;
+            if (activeSettingsDialog is { IsDisposed: false } dlg)
+            {
+                if (dlg.WindowState == FormWindowState.Minimized) dlg.WindowState = FormWindowState.Normal;
+                dlg.BringToFront();
+                dlg.Activate();
+                return;
+            }
+            OpenControllerSettingsDialog(null);
+        };
+
         uiTimer = new System.Windows.Forms.Timer { Interval = 500 };
         uiTimer.Tick += (_, _) =>
         {
