@@ -11,9 +11,9 @@
     <Nullable>enable</Nullable>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <NoWarn>CA1416</NoWarn>
-    <Version>1.2.9</Version>
-    <AssemblyVersion>1.2.9.0</AssemblyVersion>
-    <FileVersion>1.2.9.0</FileVersion>
+    <Version>1.2.9.1</Version>
+    <AssemblyVersion>1.2.9.1</AssemblyVersion>
+    <FileVersion>1.2.9.1</FileVersion>
     <InformationalVersion>1.2.8.1</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <DebugType>none</DebugType>

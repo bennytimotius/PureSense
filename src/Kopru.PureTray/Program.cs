@@ -43,7 +43,7 @@ internal sealed record PureSettings(
 
 internal static class Program
 {
-    internal const string AppVersion = "1.2.9";
+    internal const string AppVersion = "1.2.9.1";
 
     [STAThread]
     private static void Main()
@@ -2038,7 +2038,7 @@ internal sealed class PureTrayContext : ApplicationContext
         else
         {
             BridgeStatus primaryStatus = manager.Primary.Status;
-            if (primaryStatus.LastError != BridgeError.None && slots.Count == 0)
+            if (primaryStatus.State == BridgeState.Error && primaryStatus.LastError != BridgeError.None && slots.Count == 0)
             {
                 statusFallbackItem.Text = $"Status: {primaryStatus.LastError}";
                 statusFallbackItem.Visible = true;
