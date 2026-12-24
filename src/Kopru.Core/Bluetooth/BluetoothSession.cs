@@ -177,6 +177,7 @@ public sealed class BluetoothSession : IDisposable
 	{
 		UpdateOutput(b =>
 		{
+			b[OutputBlock.Flag0] &= unchecked((byte)~(OutputBlock.RightTriggerEffect | OutputBlock.LeftTriggerEffect));
 			if (!WriteRoute(b))
 			{
 				AudioOutput.Clear(b);

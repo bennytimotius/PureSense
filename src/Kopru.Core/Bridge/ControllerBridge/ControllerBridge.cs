@@ -378,13 +378,20 @@ public sealed partial class ControllerBridge : IDisposable
 		// profile lets the game's light through and the hold has not run out, its last light is shown again. A profile
 		// that keeps the user's light makes GameControlsLight false (the host then has the user's light sent).
 		RestoreGameLight();
+		bool triggersChanged = TriggerIntensity != profile.TriggerIntensity
+			|| !TriggerBytesEqual(FallbackTrigger, profile.FallbackTrigger)
+			|| !TriggerBytesEqual(CustomRightTrigger, profile.CustomRightTrigger)
+			|| !TriggerBytesEqual(CustomLeftTrigger, profile.CustomLeftTrigger);
 		TriggerIntensity = profile.TriggerIntensity;
 		FallbackTrigger = profile.FallbackTrigger;
 		CustomRightTrigger = profile.CustomRightTrigger;
 		CustomLeftTrigger = profile.CustomLeftTrigger;
 		TriggerRumbleFeel = profile.PlayedTriggerRumble;
-		(byte[] right, byte[] left) = ControllerTriggers();
-		session.UpdateOutput(b => OutputBlock.SetTriggers(b, right, left));
+		if (triggersChanged)
+		{
+			(byte[] right, byte[] left) = ControllerTriggers();
+			session.UpdateOutput(b => OutputBlock.SetTriggers(b, right, left));
+		}
 		if (NativeHardwareRumble && !session.IsWired && !session.HapticsMode)
 		{
 			(byte ml, byte mr) = Motors;
@@ -401,6 +408,8 @@ public sealed partial class ControllerBridge : IDisposable
 
 	// The trigger effects (right, left) the controller should have now: the game's last effect per trigger at the
 	// current strength, or the fallback (else off) for a trigger the game has not set or has turned off.
+	private static bool TriggerBytesEqual(byte[]? a, byte[]? b) => ReferenceEquals(a, b) || (a != null && b != null && a.AsSpan().SequenceEqual(b));
+
 	public (byte[] Right, byte[] Left) ControllerTriggers()
 	{
 		byte[] block = new byte[OutputBlock.Size];

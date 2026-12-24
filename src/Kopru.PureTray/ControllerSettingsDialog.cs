@@ -71,7 +71,8 @@ internal sealed record ControllerTargetItem(
     string? HardwareId,
     int SlotNumber,
     string DisplayName,
-    bool IsConnected)
+    bool IsConnected,
+    bool IsGame = false)
 {
     public bool IsGlobal => string.IsNullOrEmpty(HardwareId);
 }
@@ -1022,33 +1023,48 @@ internal sealed class ControllerSettingsDialog : Form
         };
         targetMenu.Items.Add(sep);
 
+        var controllers = new System.Collections.Generic.List<ControllerTargetItem>();
+        var games = new System.Collections.Generic.List<ControllerTargetItem>();
+        foreach (ControllerTargetItem t in targets) { if (t.IsGame) games.Add(t); else controllers.Add(t); }
+
         int rowCount = 1;
-        if (targets.Count == 0)
+        int headerH = S(24);
+        if (controllers.Count == 0)
         {
-            var emptyItem = new ToolStripMenuItem(AppStrings.TargetNoControllers)
-            {
-                Enabled = false,
-                AutoSize = false,
-                Size = new Size(itemWidth, rowH),
-                ForeColor = TextSecondary
-            };
-            targetMenu.Items.Add(emptyItem);
+            targetMenu.Items.Add(new ToolStripMenuItem(AppStrings.TargetNoControllers) { Enabled = false, AutoSize = false, Size = new Size(itemWidth, rowH), ForeColor = TextSecondary });
             rowCount++;
         }
         else
         {
-            foreach (ControllerTargetItem t in targets)
+            foreach (ControllerTargetItem t in controllers)
             {
-                bool isSel = !selectedTarget.IsGlobal &&
-                    string.Equals(selectedTarget.HardwareId, t.HardwareId, StringComparison.OrdinalIgnoreCase);
+                bool isSel = !selectedTarget.IsGlobal && string.Equals(selectedTarget.HardwareId, t.HardwareId, StringComparison.OrdinalIgnoreCase);
                 bool hasOv = !string.IsNullOrEmpty(t.HardwareId) && (getOverride(t.HardwareId!)?.HasAnyOverride ?? false);
-                string badge = hasOv ? AppStrings.BadgeCustom : string.Empty;
-                targetMenu.Items.Add(CreateTargetMenuItem(t, badge, isSel, itemWidth, rowH));
+                targetMenu.Items.Add(CreateTargetMenuItem(t, hasOv ? AppStrings.BadgeCustom : string.Empty, isSel, itemWidth, rowH));
                 rowCount++;
             }
         }
 
-        int totalHeight = S(10) + (rowCount * rowH) + sepH;
+        targetMenu.Items.Add(new ToolStripSeparator { AutoSize = false, Size = new Size(itemWidth, sepH) });
+        targetMenu.Items.Add(new ToolStripMenuItem(AppStrings.TargetGamesSection) { Enabled = false, AutoSize = false, Size = new Size(itemWidth, headerH), ForeColor = Color.FromArgb(176, 136, 255) });
+        if (games.Count == 0)
+        {
+            targetMenu.Items.Add(new ToolStripMenuItem(AppStrings.TargetNoGames) { Enabled = false, AutoSize = false, Size = new Size(itemWidth, rowH), ForeColor = TextSecondary });
+            rowCount++;
+        }
+        else
+        {
+            foreach (ControllerTargetItem g in games)
+            {
+                bool isSel = !selectedTarget.IsGlobal && string.Equals(selectedTarget.HardwareId, g.HardwareId, StringComparison.OrdinalIgnoreCase);
+                bool hasOv = !string.IsNullOrEmpty(g.HardwareId) && (getOverride(g.HardwareId!)?.HasAnyOverride ?? false);
+                string badge = g.IsConnected ? (hasOv ? $"{AppStrings.BadgePlaying} \u00B7 {AppStrings.BadgeCustom}" : AppStrings.BadgePlaying) : (hasOv ? AppStrings.BadgeCustom : string.Empty);
+                targetMenu.Items.Add(CreateTargetMenuItem(g, badge, isSel, itemWidth, rowH));
+                rowCount++;
+            }
+        }
+
+        int totalHeight = S(10) + (rowCount * rowH) + (sepH * 2) + headerH;
         targetMenu.Size = new Size(targetDropdown.Width, totalHeight);
 
         targetDropdown.IsOpen = true;
@@ -1061,7 +1077,7 @@ internal sealed class ControllerSettingsDialog : Form
         {
             AutoSize = false,
             Size = new Size(width, height),
-            Tag = new TargetMenuItemTag(item.IsGlobal, isSelected, rightBadge)
+            Tag = new TargetMenuItemTag(item.IsGlobal, item.IsGame, isSelected, rightBadge)
         };
         mi.Click += (_, _) =>
         {
@@ -1213,16 +1229,25 @@ internal sealed class ControllerSettingsDialog : Form
             ? AppStrings.CtrlSettingsTitleFor(selectedTarget.DisplayName)
             : AppStrings.CtrlSettingsTitle;
 
-        scopeChip.Text = isPerController ? AppStrings.ScopePerController : AppStrings.ScopeGlobal;
+        bool isGame = selectedTarget.IsGame;
+        scopeChip.Text = isGame ? AppStrings.ScopePerGame : (isPerController ? AppStrings.ScopePerController : AppStrings.ScopeGlobal);
+        scopeChip.ForeColor = isGame ? Color.FromArgb(204, 174, 255) : CyanAccent;
+        scopeChip.BackColor = isGame ? Color.FromArgb(44, 30, 74) : Color.FromArgb(18, 44, 66);
         RefreshLatencyBadge();
 
         int padX = S(22);
         int innerW = S(596) - (padX * 2);
-        identifyBtn.Visible = isPerController;
-        targetDropdown.Width = isPerController ? (innerW - identifyBtn.Width - S(8)) : innerW;
+        identifyBtn.Visible = isPerController && !isGame;
+        targetDropdown.Width = identifyBtn.Visible ? (innerW - identifyBtn.Width - S(8)) : innerW;
         targetDropdown.TargetText = isPerController ? selectedTarget.DisplayName : AppStrings.TargetAllControllers;
         targetDropdown.IsGlobalTarget = !isPerController;
-        if (isPerController)
+        targetDropdown.IsGameTarget = isGame;
+        if (isGame)
+        {
+            bool hasOv = ov?.HasAnyOverride ?? false;
+            targetDropdown.StatusPillText = selectedTarget.IsConnected ? (hasOv ? $"{AppStrings.BadgePlaying} \u00B7 {AppStrings.BadgeCustom}" : AppStrings.BadgePlaying) : (hasOv ? AppStrings.BadgeCustom : string.Empty);
+        }
+        else if (isPerController)
         {
             targetDropdown.StatusPillText = (ov?.HasAnyOverride ?? false) ? AppStrings.BadgeCustom : string.Empty;
         }
@@ -1241,7 +1266,7 @@ internal sealed class ControllerSettingsDialog : Form
             ApplyRowState(lightbarBadge, lightbarResetBtn, hasLightOv, AppStrings.BadgeCustom, AppStrings.BadgeUsingGlobal);
             ApplyRowState(pollCard.Badge, pollCard.ResetBtn, ov?.PollingRate.HasValue == true, AppStrings.BadgeCustom, AppStrings.BadgeUsingGlobal);
 
-            infoLabel.Text = AppStrings.CtrlSettingsSubPer;
+            infoLabel.Text = isGame ? AppStrings.CtrlSettingsSubGame : AppStrings.CtrlSettingsSubPer;
             resetPrimaryBtn.Text = AppStrings.BtnResetToGlobal;
             resetPrimaryBtn.Enabled = ov?.HasAnyOverride == true;
             resetAllControllersBtn.Visible = false;
@@ -1280,6 +1305,21 @@ internal sealed class ControllerSettingsDialog : Form
             resetAllControllersBtn.IsDanger = overrideCount > 0;
             resetAllControllersBtn.Enabled = overrideCount > 0;
         }
+    }
+
+    public void RefreshExternalState()
+    {
+        if (IsDisposed) return;
+        if (!selectedTarget.IsGlobal)
+        {
+            ControllerTargetItem? updated = null;
+            foreach (ControllerTargetItem t in getTargets())
+            {
+                if (string.Equals(t.HardwareId, selectedTarget.HardwareId, StringComparison.OrdinalIgnoreCase)) { updated = t; break; }
+            }
+            selectedTarget = updated ?? MakeGlobalTarget();
+        }
+        RefreshState();
     }
 
     private void PositionLatencyPill()
@@ -1930,13 +1970,14 @@ internal sealed class ControllerSettingsDialog : Form
         }
     }
 
-    private sealed record TargetMenuItemTag(bool IsGlobal, bool IsSelected, string RightBadge);
+    private sealed record TargetMenuItemTag(bool IsGlobal, bool IsGame, bool IsSelected, string RightBadge);
 
     private sealed class TargetDropdownButton : Control
     {
         private bool hovered;
         private bool isOpen;
         private bool isGlobalTarget = true;
+        private bool isGameTarget;
         private string targetText = string.Empty;
         private string statusPillText = string.Empty;
 
@@ -1952,6 +1993,8 @@ internal sealed class ControllerSettingsDialog : Form
             get => isOpen;
             set { if (isOpen != value) { isOpen = value; Invalidate(); } }
         }
+
+        public bool IsGameTarget { get => isGameTarget; set { if (isGameTarget != value) { isGameTarget = value; Invalidate(); } } }
 
         public bool IsGlobalTarget
         {
@@ -1993,7 +2036,7 @@ internal sealed class ControllerSettingsDialog : Form
             g.FillPath(bgBrush, path);
             g.DrawPath(borderPen, path);
 
-            Color dotColor = isGlobalTarget ? CyanAccent : GreenAccent;
+            Color dotColor = isGameTarget ? Color.FromArgb(176, 136, 255) : (isGlobalTarget ? CyanAccent : GreenAccent);
             int dotSz = Sc(8);
             using var dotBrush = new SolidBrush(dotColor);
             g.FillEllipse(dotBrush, Sc(14), (Height - dotSz) / 2, dotSz, dotSz);
@@ -2007,9 +2050,9 @@ internal sealed class ControllerSettingsDialog : Form
                 int pillH = Sc(20);
                 var pillRect = new Rectangle(rightLimit - pillW - Sc(6), (Height - pillH) / 2, pillW, pillH);
                 using var pillPath = CreateRoundedPath(pillRect, Sc(5));
-                using var pillFill = new SolidBrush(Color.FromArgb(18, 46, 68));
+                using var pillFill = new SolidBrush(isGameTarget ? Color.FromArgb(44, 30, 74) : Color.FromArgb(18, 46, 68));
                 g.FillPath(pillFill, pillPath);
-                TextRenderer.DrawText(g, statusPillText, badgeFont, pillRect, CyanAccent,
+                TextRenderer.DrawText(g, statusPillText, badgeFont, pillRect, isGameTarget ? Color.FromArgb(204, 174, 255) : CyanAccent,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                 rightLimit = pillRect.Left - Sc(8);
             }
@@ -2103,7 +2146,7 @@ internal sealed class ControllerSettingsDialog : Form
                 return;
             }
 
-            Color dotColor = tag.IsGlobal ? CyanAccent : GreenAccent;
+            Color dotColor = tag.IsGame ? Color.FromArgb(176, 136, 255) : (tag.IsGlobal ? CyanAccent : GreenAccent);
             int dotSz = Sc(7);
             using var dotBrush = new SolidBrush(dotColor);
             g.FillEllipse(dotBrush, Sc(14), (e.Item.Height - dotSz) / 2, dotSz, dotSz);
@@ -2128,7 +2171,7 @@ internal sealed class ControllerSettingsDialog : Form
                 using var badgeFont = new Font("Segoe UI", 7.8f, FontStyle.Bold);
                 Size sz = TextRenderer.MeasureText(g, tag.RightBadge, badgeFont, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding);
                 var badgeRect = new Rectangle(rightLimit - sz.Width - Sc(6), 0, sz.Width + Sc(6), e.Item.Height);
-                TextRenderer.DrawText(g, tag.RightBadge, badgeFont, badgeRect, CyanAccent,
+                TextRenderer.DrawText(g, tag.RightBadge, badgeFont, badgeRect, tag.IsGame ? Color.FromArgb(204, 174, 255) : CyanAccent,
                     TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                 rightLimit = badgeRect.Left - Sc(8);
             }

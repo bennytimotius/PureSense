@@ -114,7 +114,11 @@ internal static class AppStrings
     public static string CtrlSettingsTitleFor(string scope) => T($"Controller Settings - {scope}", $"Pengaturan Controller - {scope}");
     public static string ScopeGlobal => T("GLOBAL DEFAULTS", "DEFAULT GLOBAL");
     public static string ScopePerController => T("PER-CONTROLLER", "PER-CONTROLLER");
+    public static string ScopePerGame => T("PER-GAME", "PER-GAME");
     public static string TargetAllControllers => T("All Controllers (Global Defaults)", "Semua Controller (Default Global)");
+    public static string TargetGamesSection => T("Games (auto-detected)", "Game (deteksi otomatis)");
+    public static string TargetNoGames => T("Launch a game to auto-detect", "Buka game untuk deteksi otomatis");
+    public static string BadgePlaying => T("Playing", "Playing");
     public static string TargetNoControllers => T("No controllers connected", "Tidak ada controller terhubung");
     public static string TargetCustomCount(int n) => T($"{n} custom", $"{n} custom");
     public static string IdentifyController => T("Identify Controller", "Cek Controller");
@@ -131,6 +135,9 @@ internal static class AppStrings
     public static string CtrlSettingsSubPer => T(
         "Overrides global defaults for this controller only. Changes apply live.",
         "Khusus controller ini (tersimpan per ID). Perubahan langsung aktif.");
+    public static string CtrlSettingsSubGame => T(
+        "Auto-applied while this game is running. Changes apply live.",
+        "Otomatis aktif saat game ini berjalan. Perubahan langsung aktif.");
     public static string CtrlSettingsSubGlobal => T(
         "Default intensity and LED brightness for all controllers. Changes apply live.",
         "Default intensitas & LED semua controller. Perubahan langsung aktif.");

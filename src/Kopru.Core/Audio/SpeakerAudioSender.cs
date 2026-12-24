@@ -307,7 +307,7 @@ public sealed class SpeakerAudioSender : IDisposable
 	// Gain on the speaker's mono mix (headphones stay as sent): +3 dB, so (L + R) / 2 becomes (L + R) / sqrt 2, which
 	// keeps the level of wide stereo and lifts centred sound above what the speaker gets over USB. Diagnostic:
 	// KOPRU_SPEAKER_GAIN_DB (-12..+12) replaces it, for listening tests.
-	public const double DefaultSpeakerGainDb = 9;
+	public const double DefaultSpeakerGainDb = 6;
 
 	public static readonly double SpeakerGainDb =
 		double.TryParse(Environment.GetEnvironmentVariable("KOPRU_SPEAKER_GAIN_DB"), System.Globalization.NumberStyles.Float,
@@ -505,16 +505,21 @@ public sealed class SpeakerAudioSender : IDisposable
 
 	private void FillFrame(bool sending)
 	{
+		double volGain = Headset ? 1.0 : (Volume <= 0 ? 0.0 : Math.Pow(Math.Clamp(Volume, 0.0, 1.0), 1.35));
 		int available = Math.Min(count, FrameSamples);
 		for (int i = 0; i < available; i++)
 		{
-			short left = ring[2 * head], right = ring[2 * head + 1];
+			double gain = volGain;
 			if (fadeIn > 0)
 			{
-				double gain = (double)(FadeSamples - fadeIn) / FadeSamples;
-				left = (short)Math.Round(left * gain);
-				right = (short)Math.Round(right * gain);
+				gain *= (double)(FadeSamples - fadeIn) / FadeSamples;
 				fadeIn--;
+			}
+			short left = ring[2 * head], right = ring[2 * head + 1];
+			if (gain != 1.0)
+			{
+				left = (short)Math.Clamp(Math.Round(left * gain), short.MinValue, short.MaxValue);
+				right = (short)Math.Clamp(Math.Round(right * gain), short.MinValue, short.MaxValue);
 			}
 			frame[2 * i] = left;
 			frame[2 * i + 1] = right;
@@ -562,8 +567,7 @@ public sealed class SpeakerAudioSender : IDisposable
 		float right = BinaryPrimitives.ReadInt16LittleEndian(f[2..]);
 		if (!Headset)
 		{
-			float volScale = Volume <= 0 ? 0f : (float)Math.Pow(Math.Clamp(Volume, 0.0, 1.0), 0.85);
-			left = right = (left + right) * (0.5f * SpeakerGain * volScale);
+			left = right = (left + right) * (0.5f * SpeakerGain);
 		}
 		resampler.Process(left, right, store);
 	}

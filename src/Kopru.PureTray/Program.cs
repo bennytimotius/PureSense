@@ -38,6 +38,8 @@ internal sealed record PureSettings(
     public bool GlobalLockLightbarInGames { get; init; } = false;
     public PollingRateMode GlobalPollingRate { get; init; } = PollingRateMode.Unlocked;
     public Dictionary<string, ControllerFeedbackOverride>? ControllerFeedbackOverrides { get; init; }
+    public Dictionary<string, ControllerFeedbackOverride>? GameFeedbackOverrides { get; init; }
+    public Dictionary<string, string>? GameDisplayNames { get; init; }
     public string Language { get; init; } = "en";
     public bool LowBatteryAlerts { get; init; } = true;
 }
@@ -145,6 +147,11 @@ internal sealed class PureTrayContext : ApplicationContext
     private Dictionary<string, bool> micMutedByHwId;
     private Dictionary<string, ControllerFeedbackOverride> feedbackOverrides;
     private ControllerSettingsDialog? activeSettingsDialog;
+    private readonly Dictionary<string, ControllerFeedbackOverride> gameFeedbackOverrides;
+    private readonly Dictionary<string, string> gameDisplayNames;
+    private readonly ActiveGameDetector activeGameDetector = new();
+    private DetectedGame? activeGame;
+    private int gamePollTick;
     private ControllerTesterDialog? activeTesterDialog;
     private System.Threading.CancellationTokenSource? volumePreviewCts;
     private volatile bool micMuted = LoadSavedMicMuted();
@@ -174,6 +181,12 @@ internal sealed class PureTrayContext : ApplicationContext
             StringComparer.OrdinalIgnoreCase);
         feedbackOverrides = new Dictionary<string, ControllerFeedbackOverride>(
             settings.ControllerFeedbackOverrides ?? new Dictionary<string, ControllerFeedbackOverride>(),
+            StringComparer.OrdinalIgnoreCase);
+        gameFeedbackOverrides = new Dictionary<string, ControllerFeedbackOverride>(
+            settings.GameFeedbackOverrides ?? new Dictionary<string, ControllerFeedbackOverride>(),
+            StringComparer.OrdinalIgnoreCase);
+        gameDisplayNames = new Dictionary<string, string>(
+            settings.GameDisplayNames ?? new Dictionary<string, string>(),
             StringComparer.OrdinalIgnoreCase);
 
         ControllerBridge.NativeHardwareRumble = true;
@@ -418,6 +431,7 @@ internal sealed class PureTrayContext : ApplicationContext
         uiTimer = new System.Windows.Forms.Timer { Interval = 500 };
         uiTimer.Tick += (_, _) =>
         {
+            if (!exiting && (++gamePollTick % 2 == 0)) PollActiveGame();
             if (uiDirty && !exiting && !menu.Visible)
             {
                 RefreshUi();
@@ -596,22 +610,34 @@ internal sealed class PureTrayContext : ApplicationContext
             settings.GlobalLockLightbarInGames,
             settings.GlobalPollingRate);
 
+    private static bool IsGameKey(string? key) => !string.IsNullOrEmpty(key) && key.StartsWith("game:", StringComparison.OrdinalIgnoreCase);
+
+    private void PollActiveGame()
+    {
+        DetectedGame? next = activeGameDetector.Poll(gameFeedbackOverrides.Keys);
+        if (string.Equals(activeGame?.Key, next?.Key, StringComparison.OrdinalIgnoreCase)) { activeGame = next; return; }
+        string? prevKey = activeGame?.Key;
+        activeGame = next;
+        if (next != null) { gameDisplayNames[next.Key] = next.DisplayName; WriteLog($"active game detected: {next.DisplayName} ({next.ExeName})"); }
+        else if (!string.IsNullOrEmpty(prevKey)) WriteLog($"active game closed: {prevKey}");
+        ApplyFeedbackToAllHosts();
+        activeSettingsDialog?.RefreshExternalState();
+        uiDirty = true;
+    }
+
     private EffectiveFeedback GetEffectiveFeedback(string? hwId)
     {
-        EffectiveFeedback g = GetGlobalFeedback();
+        EffectiveFeedback eff = GetGlobalFeedback();
         if (!string.IsNullOrEmpty(hwId) && feedbackOverrides.TryGetValue(hwId, out ControllerFeedbackOverride? ov) && ov != null)
         {
-            return new EffectiveFeedback(
-                ov.Vibration ?? g.Vibration,
-                ov.TriggerEffect ?? g.TriggerEffect,
-                ov.Brightness ?? g.Brightness,
-                Math.Clamp(ov.SpeakerVolume ?? g.SpeakerVolume, 0, 100),
-                ov.LightbarMode ?? g.LightbarMode,
-                (ov.LightbarColor ?? g.LightbarColor) & 0xFFFFFFu,
-                ov.LockLightbarInGames ?? g.LockLightbarInGames,
-                ov.PollingRate ?? g.PollingRate);
+            eff = new EffectiveFeedback(ov.Vibration ?? eff.Vibration, ov.TriggerEffect ?? eff.TriggerEffect, ov.Brightness ?? eff.Brightness, Math.Clamp(ov.SpeakerVolume ?? eff.SpeakerVolume, 0, 100), ov.LightbarMode ?? eff.LightbarMode, (ov.LightbarColor ?? eff.LightbarColor) & 0xFFFFFFu, ov.LockLightbarInGames ?? eff.LockLightbarInGames, ov.PollingRate ?? eff.PollingRate);
         }
-        return g;
+        DetectedGame? game = activeGame;
+        if (game != null && gameFeedbackOverrides.TryGetValue(game.Key, out ControllerFeedbackOverride? gov) && gov != null)
+        {
+            eff = new EffectiveFeedback(gov.Vibration ?? eff.Vibration, gov.TriggerEffect ?? eff.TriggerEffect, gov.Brightness ?? eff.Brightness, Math.Clamp(gov.SpeakerVolume ?? eff.SpeakerVolume, 0, 100), gov.LightbarMode ?? eff.LightbarMode, (gov.LightbarColor ?? eff.LightbarColor) & 0xFFFFFFu, gov.LockLightbarInGames ?? eff.LockLightbarInGames, gov.PollingRate ?? eff.PollingRate);
+        }
+        return eff;
     }
 
     private bool HasFeedbackOverride(string? hwId) =>
@@ -623,10 +649,8 @@ internal sealed class PureTrayContext : ApplicationContext
     private int CountFeedbackOverrides()
     {
         int n = 0;
-        foreach (ControllerFeedbackOverride ov in feedbackOverrides.Values)
-        {
-            if (ov != null && ov.HasAnyOverride) n++;
-        }
+        foreach (ControllerFeedbackOverride ov in feedbackOverrides.Values) { if (ov != null && ov.HasAnyOverride) n++; }
+        foreach (ControllerFeedbackOverride gov in gameFeedbackOverrides.Values) { if (gov != null && gov.HasAnyOverride) n++; }
         return n;
     }
 
@@ -734,6 +758,8 @@ internal sealed class PureTrayContext : ApplicationContext
     private bool GetEffectiveSpeaker(string? hwId)
     {
         if (!settings.SpeakerEnabled) return false;
+        DetectedGame? game = activeGame;
+        if (game != null && gameFeedbackOverrides.TryGetValue(game.Key, out ControllerFeedbackOverride? gov) && gov?.SpeakerVolume.HasValue == true) return gov.SpeakerVolume.Value > 0;
         if (!string.IsNullOrEmpty(hwId) && speakerOverrides.TryGetValue(hwId, out bool enabled)) return enabled;
         return true;
     }
@@ -759,7 +785,9 @@ internal sealed class PureTrayContext : ApplicationContext
             ControllerSpeakerOverrides = new Dictionary<string, bool>(speakerOverrides, StringComparer.OrdinalIgnoreCase),
             ControllerMicOverrides = new Dictionary<string, bool>(micOverrides, StringComparer.OrdinalIgnoreCase),
             ControllerMicMuted = new Dictionary<string, bool>(micMutedByHwId, StringComparer.OrdinalIgnoreCase),
-            ControllerFeedbackOverrides = new Dictionary<string, ControllerFeedbackOverride>(feedbackOverrides, StringComparer.OrdinalIgnoreCase)
+            ControllerFeedbackOverrides = new Dictionary<string, ControllerFeedbackOverride>(feedbackOverrides, StringComparer.OrdinalIgnoreCase),
+            GameFeedbackOverrides = new Dictionary<string, ControllerFeedbackOverride>(gameFeedbackOverrides, StringComparer.OrdinalIgnoreCase),
+            GameDisplayNames = new Dictionary<string, string>(gameDisplayNames, StringComparer.OrdinalIgnoreCase)
         };
         SaveSettings(settings);
     }
@@ -1412,6 +1440,21 @@ internal sealed class PureTrayContext : ApplicationContext
         return list;
     }
 
+    private IReadOnlyList<ControllerTargetItem> GetSettingsDialogTargets()
+    {
+        var list = new List<ControllerTargetItem>(GetControllerSettingsTargets());
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        DetectedGame? running = activeGame;
+        if (running != null) { seen.Add(running.Key); list.Add(new ControllerTargetItem(running.Key, 0, running.DisplayName, true, IsGame: true)); }
+        foreach (var kv in gameFeedbackOverrides)
+        {
+            if (kv.Value == null || !kv.Value.HasAnyOverride || !seen.Add(kv.Key)) continue;
+            string name = gameDisplayNames.TryGetValue(kv.Key, out string? dn) && !string.IsNullOrWhiteSpace(dn) ? dn : ActiveGameDetector.FormatKeyFallback(kv.Key);
+            list.Add(new ControllerTargetItem(kv.Key, 0, name, false, IsGame: true));
+        }
+        return list;
+    }
+
     private void OpenGlobalControllerSettingsDialog()
     {
         OpenControllerSettingsDialog(null);
@@ -1502,7 +1545,7 @@ internal sealed class PureTrayContext : ApplicationContext
     private LatencySnapshot GetLatencySnapshot(ControllerTargetItem target)
     {
         IReadOnlyList<ControllerSlot> slots = manager.Controllers;
-        if (!target.IsGlobal)
+        if (!target.IsGlobal && !target.IsGame)
         {
             ControllerSlot? matched = null;
             foreach (ControllerSlot c in slots)
@@ -1592,12 +1635,14 @@ internal sealed class PureTrayContext : ApplicationContext
     private void OpenControllerSettingsDialog(string? initialHwId)
     {
         if (exiting) return;
+        PollActiveGame();
+        string? resolvedInitial = string.IsNullOrEmpty(initialHwId) ? activeGame?.Key : initialHwId;
         CloseActiveSettingsDialog();
         var dlg = new ControllerSettingsDialog(
-            initialHardwareId: initialHwId,
-            getTargets: GetControllerSettingsTargets,
+            initialHardwareId: resolvedInitial,
+            getTargets: GetSettingsDialogTargets,
             getGlobal: GetGlobalFeedback,
-            getOverride: hwId => feedbackOverrides.TryGetValue(hwId, out ControllerFeedbackOverride? ov) ? ov : null,
+            getOverride: key => IsGameKey(key) ? (gameFeedbackOverrides.TryGetValue(key, out ControllerFeedbackOverride? gov) ? gov : null) : (feedbackOverrides.TryGetValue(key, out ControllerFeedbackOverride? ov) ? ov : null),
             getOverrideCount: CountFeedbackOverrides,
             getLatency: GetLatencySnapshot,
             onVibrationChanged: (target, level) =>
@@ -1678,9 +1723,9 @@ internal sealed class PureTrayContext : ApplicationContext
                                 settings = settings with { SpeakerEnabled = true };
                                 speakerItem.Checked = true;
                             }
-                            speakerOverrides[target.HardwareId!] = true;
+                            if (!target.IsGame) speakerOverrides[target.HardwareId!] = true;
                         }
-                        else
+                        else if (!target.IsGame)
                         {
                             speakerOverrides[target.HardwareId!] = false;
                         }
@@ -1689,7 +1734,7 @@ internal sealed class PureTrayContext : ApplicationContext
                     if (!next.HasValue || next.Value > 0) PreviewSpeakerVolume(target);
                 }
             },
-            getSpeakerEnabled: target => target.IsGlobal ? settings.SpeakerEnabled : GetEffectiveSpeaker(target.HardwareId),
+            getSpeakerEnabled: target => target.IsGlobal ? settings.SpeakerEnabled : (target.IsGame ? (settings.SpeakerEnabled && (!(gameFeedbackOverrides.TryGetValue(target.HardwareId!, out ControllerFeedbackOverride? gov) && gov?.SpeakerVolume.HasValue == true) || gov.SpeakerVolume.Value > 0)) : GetEffectiveSpeaker(target.HardwareId)),
             onSpeakerEnabledChanged: (target, enable) =>
             {
                 if (target.IsGlobal)
@@ -1707,6 +1752,13 @@ internal sealed class PureTrayContext : ApplicationContext
                     ApplyFeedbackToAllHosts();
                     if (enable) PreviewSpeakerVolume(target);
                     uiDirty = true;
+                }
+                else if (target.IsGame && !string.IsNullOrEmpty(target.HardwareId))
+                {
+                    if (enable && !settings.SpeakerEnabled) { settings = settings with { SpeakerEnabled = true }; speakerItem.Checked = true; }
+                    int vol = enable ? 100 : 0;
+                    UpdateControllerFeedbackOverride(target.HardwareId!, 0, cur => cur with { SpeakerVolume = vol }, $"speaker -> {enable} (vol={vol}%)");
+                    if (enable) PreviewSpeakerVolume(target);
                 }
                 else if (!string.IsNullOrEmpty(target.HardwareId))
                 {
@@ -1821,6 +1873,14 @@ internal sealed class PureTrayContext : ApplicationContext
                     ApplyFeedbackToAllHosts();
                     uiDirty = true;
                 }
+                else if (target.IsGame)
+                {
+                    gameFeedbackOverrides.Remove(target.HardwareId!);
+                    PersistSettings();
+                    WriteLog($"game ({target.HardwareId}): settings -> reset to global");
+                    ApplyFeedbackToAllHosts();
+                    uiDirty = true;
+                }
                 else
                 {
                     feedbackOverrides.Remove(target.HardwareId!);
@@ -1833,6 +1893,7 @@ internal sealed class PureTrayContext : ApplicationContext
             onResetAllControllers: () =>
             {
                 feedbackOverrides.Clear();
+                gameFeedbackOverrides.Clear();
                 settings = settings with
                 {
                     GlobalVibration = IntensityLevel.Strong,
@@ -1851,7 +1912,7 @@ internal sealed class PureTrayContext : ApplicationContext
             },
             onIdentifyTarget: target =>
             {
-                if (!target.IsGlobal)
+                if (!target.IsGlobal && !target.IsGame)
                 {
                     IdentifyControllerSlot(target.SlotNumber, target.HardwareId);
                 }
@@ -1878,13 +1939,13 @@ internal sealed class PureTrayContext : ApplicationContext
             try
             {
                 await Task.Delay(40, ct);
-                if (target.IsGlobal)
+                if (target.IsGlobal || target.IsGame)
                 {
                     foreach (ControllerSlot c in manager.Controllers)
                     {
                         if (ct.IsCancellationRequested) break;
                         string hwId = ResolveHardwareId(c);
-                        bool hasCustomVol = feedbackOverrides.TryGetValue(hwId, out ControllerFeedbackOverride? ov) && ov?.SpeakerVolume.HasValue == true;
+                        bool hasCustomVol = !target.IsGame && feedbackOverrides.TryGetValue(hwId, out ControllerFeedbackOverride? ov) && ov?.SpeakerVolume.HasValue == true;
                         if (!hasCustomVol && GetEffectiveSpeaker(hwId) && GetEffectiveFeedback(hwId).SpeakerVolume > 0)
                         {
                             _ = manager.Host(c.Slot).PlaySpeakerVolumeTickAsync(ct);
@@ -1910,6 +1971,14 @@ internal sealed class PureTrayContext : ApplicationContext
         Func<ControllerFeedbackOverride, ControllerFeedbackOverride> mutate,
         string logDetail)
     {
+        if (IsGameKey(hwId))
+        {
+            ControllerFeedbackOverride curG = gameFeedbackOverrides.TryGetValue(hwId, out ControllerFeedbackOverride? exG) && exG != null ? exG : new ControllerFeedbackOverride();
+            ControllerFeedbackOverride nextG = mutate(curG);
+            if (nextG.HasAnyOverride) gameFeedbackOverrides[hwId] = nextG; else gameFeedbackOverrides.Remove(hwId);
+            if (activeGame != null && string.Equals(activeGame.Key, hwId, StringComparison.OrdinalIgnoreCase)) gameDisplayNames[hwId] = activeGame.DisplayName;
+            PersistSettings(); WriteLog($"game ({hwId}): {logDetail}"); ApplyFeedbackToAllHosts(); uiDirty = true; return;
+        }
         ControllerFeedbackOverride current = feedbackOverrides.TryGetValue(hwId, out ControllerFeedbackOverride? existing) && existing != null
             ? existing
             : new ControllerFeedbackOverride();
