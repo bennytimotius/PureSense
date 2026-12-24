@@ -307,7 +307,7 @@ public sealed class SpeakerAudioSender : IDisposable
 	// Gain on the speaker's mono mix (headphones stay as sent): +3 dB, so (L + R) / 2 becomes (L + R) / sqrt 2, which
 	// keeps the level of wide stereo and lifts centred sound above what the speaker gets over USB. Diagnostic:
 	// KOPRU_SPEAKER_GAIN_DB (-12..+12) replaces it, for listening tests.
-	public const double DefaultSpeakerGainDb = 3;
+	public const double DefaultSpeakerGainDb = 9;
 
 	public static readonly double SpeakerGainDb =
 		double.TryParse(Environment.GetEnvironmentVariable("KOPRU_SPEAKER_GAIN_DB"), System.Globalization.NumberStyles.Float,

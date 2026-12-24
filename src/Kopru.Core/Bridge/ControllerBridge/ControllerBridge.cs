@@ -12,6 +12,11 @@ namespace Kopru.Core.Bridge;
 public sealed partial class ControllerBridge : IDisposable
 {
 	public const double DefaultRumbleLevel = 1.0;
+	public volatile int MaxInputRateHz;
+	private long lastPacedInputTicks;
+	private uint lastPacedButtons;
+	private double paceTokens = 1.0;
+	private long lastPaceTick;
 
     public static volatile bool NativeHardwareRumble = true;
     private int pktLogCount;
@@ -581,25 +586,54 @@ public sealed partial class ControllerBridge : IDisposable
 	private void OnHostReleased() => StopAllRumble("the host released the virtual pad");
 
 	private void OnInput(ReadOnlySpan<byte> body)
-	{
-		Span<byte> report = stackalloc byte[UsbReports.InputSize];
-		report[0] = UsbReports.InputId;
-		body[..Math.Min(body.Length, InputState.BodySize)].CopyTo(report[1..]);
-		Span<byte> input = report.Slice(1, InputState.BodySize);
-		MicButton?.Process(input);
-		Shortcuts?.Apply(input);
-		if (Desktop?.Apply(input) != true)
-		{
-			Input.InputTransform transform = InputTransform;
-			transform.Apply(input);
-			GyroMouse?.Apply(transform.Gyro, input);
-		}
-		ApplyModThresholds(input);
-		pad.PushInput(report);
-		Interlocked.Increment(ref inputs);
-	}
+{
+Span<byte> report = stackalloc byte[UsbReports.InputSize];
+report[0] = UsbReports.InputId;
+body[..Math.Min(body.Length, InputState.BodySize)].CopyTo(report[1..]);
+Span<byte> input = report.Slice(1, InputState.BodySize);
+MicButton?.Process(input);
+Shortcuts?.Apply(input);
+if (Desktop?.Apply(input) != true)
+{
+Input.InputTransform transform = InputTransform;
+transform.Apply(input);
+GyroMouse?.Apply(transform.Gyro, input);
+}
+ApplyModThresholds(input);
+int capHz = MaxInputRateHz;
+if (capHz > 0)
+{
+long nowTicks = System.Diagnostics.Stopwatch.GetTimestamp();
+if (lastPaceTick == 0)
+{
+lastPaceTick = nowTicks;
+paceTokens = 1.0;
+}
+else
+{
+double dtSec = (nowTicks - lastPaceTick) / (double)System.Diagnostics.Stopwatch.Frequency;
+lastPaceTick = nowTicks;
+if (dtSec > 0.05) dtSec = 0.05;
+paceTokens = Math.Min(4.0, paceTokens + dtSec * capHz);
+}
+uint btnMask = (uint)report[8] | ((uint)report[9] << 8) | ((uint)(report[10] & 0x07) << 16);
+if (paceTokens < 0.5 && btnMask == lastPacedButtons)
+{
+return;
+}
+paceTokens = Math.Max(-0.5, paceTokens - 1.0);
+lastPacedButtons = btnMask;
+}
+else
+{
+lastPaceTick = 0;
+paceTokens = 1.0;
+}
+pad.PushInput(report);
+Interlocked.Increment(ref inputs);
+}
 
-	private void OnOutput(byte[] report)
+private void OnOutput(byte[] report)
 	{
 		if (report.Length < 1 + OutputBlock.Size || report[0] != UsbReports.OutputId)
 		{

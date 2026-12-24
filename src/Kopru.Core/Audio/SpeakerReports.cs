@@ -80,8 +80,8 @@ public static class AudioOutput
 	public const byte MaxHeadphoneVolume = 0x7F;
 	// Public DualSense output report documentation notes the speaker reacting in about 0x3D..0x64 (0x64 with preamp 2).
 	public const byte MinSpeakerVolume = 0x3D;
-	public const byte MaxSpeakerVolume = 0x64;
-	public const byte DefaultPreamp = 6;
+	public const byte MaxSpeakerVolume = 0x7F;
+	public const byte DefaultPreamp = 7;
 
 	// volume: 0..1 of the usable range for the chosen output; 0 mutes.
 	public static void SetRoute(Span<byte> block, bool headset, double volume, byte preamp = DefaultPreamp)

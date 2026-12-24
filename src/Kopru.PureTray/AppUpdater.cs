@@ -147,6 +147,7 @@ internal static class AppUpdater
         string[] parts = raw.Split('|');
         string oldVer = parts.Length > 0 ? parts[0].Trim() : "";
         string newVer = parts.Length > 1 && !string.IsNullOrWhiteSpace(parts[1]) ? parts[1].Trim() : currentVersion;
+        if (IsNewer(newVer, currentVersion)) return;
 
         var timer = new System.Windows.Forms.Timer { Interval = 650 };
         timer.Tick += (_, _) =>
@@ -560,20 +561,27 @@ internal sealed class UpdateDialog : Form
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     "Programs", "PureSense", "PureSense.exe");
 
+            string appDir = Path.GetDirectoryName(appExe)
+                ?? Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "Programs", "PureSense");
             string helperPath = Path.Combine(Path.GetTempPath(), $"puresense-update-{Guid.NewGuid():N}.ps1");
             string flagPath = AppUpdater.PostUpdateFlagPath;
             string psScript =
                 $"$inst = {PsQuote(exePath)}\r\n" +
                 $"$app  = {PsQuote(appExe)}\r\n" +
+                $"$dir  = {PsQuote(appDir)}\r\n" +
                 $"$flag = {PsQuote(flagPath)}\r\n" +
                 $"$ver  = {PsQuote(info.CurrentVersion + "|" + info.LatestVersion)}\r\n" +
-                "for ($i = 0; $i -lt 30; $i++) {\r\n" +
+                "for ($i = 0; $i -lt 15; $i++) {\r\n" +
                 "    if (-not (Get-Process -Name 'PureSense' -ErrorAction SilentlyContinue)) { break }\r\n" +
-                "    Start-Sleep -Milliseconds 200\r\n" +
+                "    Start-Sleep -Milliseconds 150\r\n" +
                 "}\r\n" +
-                "Start-Sleep -Milliseconds 300\r\n" +
+                "Get-Process -Name 'PureSense' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue\r\n" +
+                "Start-Sleep -Milliseconds 400\r\n" +
                 "try {\r\n" +
-                "    $p = Start-Process -FilePath $inst -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CLOSEAPPLICATIONS','/SP-' -PassThru -Wait\r\n" +
+                "    $dirArg = '/DIR=' + '\"' + $dir + '\"'\r\n" +
+                "    $p = Start-Process -FilePath $inst -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CLOSEAPPLICATIONS','/SP-',$dirArg -PassThru -Wait\r\n" +
                 "    if ($p -and $p.ExitCode -eq 0) {\r\n" +
                 "        Set-Content -LiteralPath $flag -Value $ver -NoNewline -ErrorAction SilentlyContinue\r\n" +
                 "    }\r\n" +
@@ -597,7 +605,7 @@ internal sealed class UpdateDialog : Form
             });
 
             Close();
-            Application.Exit();
+            Environment.Exit(0);
         }
         catch (OperationCanceledException)
         {

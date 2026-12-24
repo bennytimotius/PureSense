@@ -72,7 +72,7 @@ internal static class AppStrings
     public static string CheckForUpdates => T("Check for Updates", "Cek Update");
     public static string CheckingForUpdates => T("Checking for Updates...", "Mengecek Update...");
     public static string UpdateAvailableMenu(string ver) => T($"Update Available (v{ver})!", $"Update Tersedia (v{ver})!");
-    public static string SupportPureSense => T("Support PureSense \uD83D\uDC9C", "Dukung PureSense \uD83D\uDC9C");
+    public static string SupportPureSense => T("Support PureSense", "Dukung PureSense");
     public static string Exit => T("Exit", "Keluar");
 
     // Slot submenu
@@ -117,7 +117,7 @@ internal static class AppStrings
     public static string TargetAllControllers => T("All Controllers (Global Defaults)", "Semua Controller (Default Global)");
     public static string TargetNoControllers => T("No controllers connected", "Tidak ada controller terhubung");
     public static string TargetCustomCount(int n) => T($"{n} custom", $"{n} custom");
-    public static string IdentifyController => T("Identify Controller \uD83D\uDD0A", "Cek Controller \uD83D\uDD0A");
+    public static string IdentifyController => T("Identify Controller", "Cek Controller");
     public static string BtnIdentify => T("Identify \uD83D\uDD0A", "Cek Suara \uD83D\uDD0A");
     public static string LowBatteryAlertsMenu => T("Low Battery Alerts", "Notif Baterai Lemah");
     public static string LowBatteryTitle => T("Low Battery", "Baterai Lemah");
@@ -246,4 +246,56 @@ internal static class AppStrings
     public static string LightbarBattery => T("Battery", "Baterai");
     public static string LightbarRainbow => T("Rainbow", "Rainbow");
     public static string LightbarLockGames => T("Lock in games", "Kunci di game");
+
+    public static string ControllerTesterMenu => T("Controller Tester...", "Tes Controller...");
+    public static string TesterTitle => T("Controller Tester", "Tes Controller");
+    public static string TesterNoController => T("No controller", "Tidak ada controller");
+    public static string TesterWaitingBanner => T("Waiting for DualSense controller...", "Menunggu controller DualSense...");
+    public static string TesterTouchpad => T("Touchpad (2-Finger)", "Touchpad (2 Jari)");
+    public static string TesterLeftStick => T("Left Stick", "Stik Kiri");
+    public static string TesterRightStick => T("Right Stick", "Stik Kanan");
+    public static string TesterMotion => T("Motion (Gyro & Accel)", "Sensor Gerak (Gyro & Accel)");
+    public static string TesterRotateHint => T("Rotate stick full circle", "Putar stik penuh");
+    public static string TesterCircularityError(string pct) => T($"Avg Error: {pct}%", $"Error: {pct}%");
+    public static string TesterChecklist(int done, int total) => T($"Buttons: {done}/{total}", $"Tombol: {done}/{total}");
+    public static string TesterChecklistDone(int total) => T($"Buttons: {total}/{total} OK", $"Tombol: {total}/{total} OK");
+    public static string TesterVibration => T("Vibration", "Getaran");
+    public static string TesterTriggers => T("Triggers", "Trigger");
+    public static string TesterSpeaker => T("Speaker", "Speaker");
+    public static string TesterReset => T("Reset", "Reset");
+    public static string TesterTestingVibration => T("Testing HD Haptics...", "Mengetes HD Haptics...");
+    public static string TesterTestingTriggers => T("Pull L2/R2 to feel trigger resistance...", "Tarik L2/R2 untuk merasakan efek trigger...");
+    public static string TesterTestingSpeaker => T("Playing controller speaker chime...", "Memutar bunyi speaker controller...");
+    public static string PollingRateTitle => T("Polling Rate", "Polling Rate");
+    public static string PollingRateSub => T("Virtual USB input rate (Unlocked uses full Bluetooth speed)", "Kecepatan input USB virtual (Unlocked pakai kecepatan penuh Bluetooth)");
+    public static string PollingUnlocked => T("Unlocked", "Unlocked");
+    public static string PollingStandard250 => T("250 Hz", "250 Hz");
+    public static string TesterGyro3D => T("3D Gyro", "3D Gyro");
+    public static string TesterRecenter => T("Re-Center", "Reset Posisi");
+    public static string BadgeDefault => T("Default", "Default");
+
+    public static string TesterVibAllDemo => T("All Rumble Demo (Full Sweep)", "Demo Semua Getaran (Lengkap)");
+    public static string TesterVibBothHd => T("HD Haptics: Both (L+R)", "HD Haptics: Kiri & Kanan");
+    public static string TesterVibLeftHd => T("HD Haptics: Left (Deep 80 Hz)", "HD Haptics: Kiri (Dalam 80 Hz)");
+    public static string TesterVibRightHd => T("HD Haptics: Right (Crisp 160 Hz)", "HD Haptics: Kanan (Tajam 160 Hz)");
+    public static string TesterVibPunchy => T("Classic Rumble: Crisp / Punchy (High Hz)", "Rumble Klasik: Tajam/Punchy (Hz Tinggi)");
+    public static string TesterVibSoft => T("Classic Rumble: Deep / Heavy (Low Hz)", "Rumble Klasik: Dalam/Berat (Hz Rendah)");
+    public static string TesterVibStop => T("Stop Vibration", "Hentikan Getaran");
+
+    public static string TesterTrigResistance => T("Continuous Resistance", "Resistensi Penuh");
+    public static string TesterTrigSlope => T("Progressive Pedal (Slope)", "Pedal Progresif (Bertahap)");
+    public static string TesterTrigGunShot => T("Gun Shot (Weapon Click)", "Tembakan Pistol (Klik)");
+    public static string TesterTrigBow => T("Bow & Arrow (Snap-Back)", "Busur Panah (Tarik & Lepas)");
+    public static string TesterTrigMachine => T("Machine Gun (Rapid Recoil)", "Senapan Mesin (Getar Cepat)");
+    public static string TesterTrigVibration => T("Engine Vibration (Buzz)", "Getaran Mesin (Buzz)");
+    public static string TesterTrigGalloping => T("Galloping (Dual Pulse)", "Derap Kuda (Detak Ganda)");
+    public static string TesterTrigRelease => T("Release Triggers (Off)", "Lepas Trigger (Off)");
+    public static string TesterTrigActiveHint => T("Pull L2/R2 to feel", "Tarik L2/R2 untuk merasakan");
+
+    public static string Tester3DGyro => T("3D Gyro", "3D Gyro");
+    public static string TesterEdge => T("Edge", "Edge");
+    public static string TesterButtonsCount => T("Buttons", "Tombol");
+    public static string Tester2DFlat => T("2D Flat View", "Tampilan 2D");
+    public static string Tester3DLive => T("3D Gyro Live \u00B7 Drag to orbit", "3D Gyro Live \u00B7 Geser untuk putar");
+    public static string TesterAvgError => T("Avg Error", "Rata-rata Error");
 }

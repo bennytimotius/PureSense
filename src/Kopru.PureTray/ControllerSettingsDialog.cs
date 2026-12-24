@@ -31,6 +31,12 @@ internal enum LightbarColorMode
     Off = 3
 }
 
+internal enum PollingRateMode
+{
+    Unlocked = 0,
+    Standard250 = 1
+}
+
 internal sealed record ControllerFeedbackOverride(
     IntensityLevel? Vibration = null,
     IntensityLevel? TriggerEffect = null,
@@ -38,11 +44,12 @@ internal sealed record ControllerFeedbackOverride(
     int? SpeakerVolume = null,
     LightbarColorMode? LightbarMode = null,
     uint? LightbarColor = null,
-    bool? LockLightbarInGames = null)
+    bool? LockLightbarInGames = null,
+    PollingRateMode? PollingRate = null)
 {
     public bool HasAnyOverride =>
         Vibration.HasValue || TriggerEffect.HasValue || Brightness.HasValue || SpeakerVolume.HasValue ||
-        LightbarMode.HasValue || LightbarColor.HasValue || LockLightbarInGames.HasValue;
+        LightbarMode.HasValue || LightbarColor.HasValue || LockLightbarInGames.HasValue || PollingRate.HasValue;
 }
 
 internal readonly record struct EffectiveFeedback(
@@ -52,7 +59,8 @@ internal readonly record struct EffectiveFeedback(
     int SpeakerVolume,
     LightbarColorMode LightbarMode,
     uint LightbarColor,
-    bool LockLightbarInGames);
+    bool LockLightbarInGames,
+    PollingRateMode PollingRate);
 
 internal readonly record struct LatencySnapshot(
     string DisplayText,
@@ -160,6 +168,7 @@ internal sealed class ControllerSettingsDialog : Form
     private readonly Action<ControllerTargetItem, IndicatorBrightnessLevel?> onBrightnessChanged;
     private readonly Action<ControllerTargetItem, int?> onSpeakerVolumeChanged;
     private readonly Action<ControllerTargetItem, LightbarColorMode?, uint?, bool?, bool> onLightbarChanged;
+    private readonly Action<ControllerTargetItem, PollingRateMode?> onPollingRateChanged;
     private readonly Action<ControllerTargetItem> onResetTarget;
     private readonly Action onResetAllControllers;
     private readonly Action<ControllerTargetItem> onIdentifyTarget;
@@ -186,6 +195,8 @@ internal sealed class ControllerSettingsDialog : Form
     private readonly OptionCardRefs vibCard;
     private readonly OptionCardRefs trigCard;
     private readonly OptionCardRefs ledCard;
+    private readonly SegmentButton[] pollButtons = new SegmentButton[2];
+    private readonly OptionCardRefs pollCard;
 
     private readonly CardPanel spkVolCard;
     private readonly Label spkVolTitle;
@@ -228,6 +239,7 @@ internal sealed class ControllerSettingsDialog : Form
         Func<ControllerTargetItem, bool> getSpeakerEnabled,
         Action<ControllerTargetItem, bool> onSpeakerEnabledChanged,
         Action<ControllerTargetItem, LightbarColorMode?, uint?, bool?, bool> onLightbarChanged,
+        Action<ControllerTargetItem, PollingRateMode?> onPollingRateChanged,
         Action<ControllerTargetItem> onResetTarget,
         Action onResetAllControllers,
         Action<ControllerTargetItem> onIdentifyTarget)
@@ -244,6 +256,7 @@ internal sealed class ControllerSettingsDialog : Form
         this.getSpeakerEnabled = getSpeakerEnabled;
         this.onSpeakerEnabledChanged = onSpeakerEnabledChanged;
         this.onLightbarChanged = onLightbarChanged;
+        this.onPollingRateChanged = onPollingRateChanged;
         this.onResetTarget = onResetTarget;
         this.onResetAllControllers = onResetAllControllers;
         this.onIdentifyTarget = onIdentifyTarget;
@@ -262,7 +275,7 @@ internal sealed class ControllerSettingsDialog : Form
         BackColor = BgColor;
         ForeColor = TextPrimary;
         Font = new Font("Segoe UI", 9.5f);
-        TopMost = true;
+        TopMost = false;
 
         titleLbl = new Label
         {
@@ -360,7 +373,7 @@ internal sealed class ControllerSettingsDialog : Form
         };
 
         vibCard = BuildOptionCard(
-            baseY: 116,
+            baseY: 162,
             title: AppStrings.VibrationTitle,
             subtitle: AppStrings.VibrationSub,
             labels: intensityLabels,
@@ -377,7 +390,7 @@ internal sealed class ControllerSettingsDialog : Form
             });
 
         trigCard = BuildOptionCard(
-            baseY: 218,
+            baseY: 264,
             title: AppStrings.TriggerTitle,
             subtitle: AppStrings.TriggerSub,
             labels: intensityLabels,
@@ -394,7 +407,7 @@ internal sealed class ControllerSettingsDialog : Form
             });
 
         ledCard = BuildOptionCard(
-            baseY: 320,
+            baseY: 366,
             title: AppStrings.BrightnessTitle,
             subtitle: AppStrings.BrightnessSub,
             labels: brightnessLabels,
@@ -604,6 +617,24 @@ internal sealed class ControllerSettingsDialog : Form
 
         Controls.Add(lightbarCard);
 
+        string[] pollLabels = { AppStrings.PollingUnlocked, AppStrings.PollingStandard250 };
+        pollCard = BuildOptionCard(
+            baseY: 92,
+            title: AppStrings.PollingRateTitle,
+            subtitle: AppStrings.PollingRateSub,
+            labels: pollLabels,
+            buttons: pollButtons,
+            onSelect: idx =>
+            {
+                onPollingRateChanged(selectedTarget, (PollingRateMode)idx);
+                RefreshState();
+            },
+            onReset: () =>
+            {
+                onPollingRateChanged(selectedTarget, selectedTarget.IsGlobal ? PollingRateMode.Unlocked : null);
+                RefreshState();
+            });
+
         resetPrimaryBtn = new FlatActionButton
         {
             Text = AppStrings.BtnResetDefaults
@@ -640,7 +671,7 @@ internal sealed class ControllerSettingsDialog : Form
         Paint += (_, e) =>
         {
             using var pen = new Pen(DividerColor, Math.Max(1f, dpiScale));
-            int divY = S(654);
+            int divY = S(700);
             e.Graphics.DrawLine(pen, S(22), divY, ClientSize.Width - S(22), divY);
         };
 
@@ -704,7 +735,7 @@ internal sealed class ControllerSettingsDialog : Form
         SuspendLayout();
 
         int clientW = S(596);
-        int clientH = S(718);
+        int clientH = S(764);
         Rectangle wa = Screen.FromPoint(IsHandleCreated ? Location : launchCursorPos).WorkingArea;
         if (clientH > wa.Height - S(48))
         {
@@ -735,14 +766,14 @@ internal sealed class ControllerSettingsDialog : Form
         identifyBtn.Size = new Size(S(112), S(36));
         identifyBtn.Location = new Point(clientW - padX - identifyBtn.Width, S(48));
 
-        infoLabel.Location = new Point(padX, S(90));
+        infoLabel.Location = new Point(padX, S(136));
         infoLabel.Size = new Size(innerW, S(20));
 
         LayoutOptionCard(vibCard, padX, innerW);
         LayoutOptionCard(trigCard, padX, innerW);
         LayoutOptionCard(ledCard, padX, innerW);
 
-        spkVolCard.Location = new Point(padX, S(422));
+        spkVolCard.Location = new Point(padX, S(468));
         spkVolCard.Size = new Size(innerW, S(92));
         spkVolTitle.Location = new Point(S(16), S(9));
         spkVolSub.Location = new Point(S(16), S(28));
@@ -764,7 +795,7 @@ internal sealed class ControllerSettingsDialog : Form
         spkVolValueLabel.Location = new Point(spkVolCard.Width - spkInnerLeft - valW, S(49));
         spkVolValueLabel.Size = new Size(valW, S(32));
 
-        lightbarCard.Location = new Point(padX, S(524));
+        lightbarCard.Location = new Point(padX, S(570));
         lightbarCard.Size = new Size(innerW, S(118));
         lightbarTitle.Location = new Point(S(16), S(9));
         lightbarSub.Location = new Point(S(16), S(28));
@@ -807,7 +838,9 @@ internal sealed class ControllerSettingsDialog : Form
         lockGamesToggle.Location = new Point(lightbarCard.Width - lbLeft - toggleW, lbRow2Y);
         lockGamesToggle.Size = new Size(toggleW, lbRow2H);
 
-        int footerY = S(668);
+        LayoutInlinePollCard(pollCard, padX, innerW);
+
+        int footerY = S(714);
         resetPrimaryBtn.Size = new Size(S(154), S(34));
         resetPrimaryBtn.Location = new Point(padX, footerY);
 
@@ -818,6 +851,37 @@ internal sealed class ControllerSettingsDialog : Form
         doneBtn.Location = new Point(clientW - padX - doneBtn.Width, footerY);
 
         ResumeLayout(true);
+    }
+
+
+    private void LayoutInlinePollCard(OptionCardRefs r, int padX, int cardW)
+    {
+        r.Card.Location = new Point(padX, S(r.BaseY));
+        r.Card.Size = new Size(cardW, S(38));
+        r.Subtitle.Visible = false;
+
+        r.Title.Location = new Point(S(14), S(10));
+
+        int resetW = S(62);
+        r.ResetBtn.Size = new Size(resetW, S(24));
+        r.ResetBtn.Location = new Point(cardW - S(12) - resetW, S(7));
+
+        int btnH = S(26);
+        int btnY = S(6);
+        int gap = S(6);
+        int w1 = S(78);
+        int w0 = S(96);
+        int b1X = r.ResetBtn.Left - S(8) - w1;
+        int b0X = b1X - gap - w0;
+        r.Buttons[0].Location = new Point(b0X, btnY);
+        r.Buttons[0].Size = new Size(w0, btnH);
+        r.Buttons[1].Location = new Point(b1X, btnY);
+        r.Buttons[1].Size = new Size(w1, btnH);
+
+        int badgeLeft = r.Title.Right + S(10);
+        int badgeW = Math.Max(S(50), b0X - S(10) - badgeLeft);
+        r.Badge.Size = new Size(badgeW, S(22));
+        r.Badge.Location = new Point(badgeLeft, S(8));
     }
 
     private void LayoutOptionCard(OptionCardRefs r, int padX, int cardW)
@@ -846,6 +910,12 @@ internal sealed class ControllerSettingsDialog : Form
             widths[1] = each;
             widths[2] = each;
             widths[3] = rem - (each * 2);
+        }
+        else if (count == 2)
+        {
+            int halfW = (totalW - gap) / 2;
+            widths[0] = halfW;
+            widths[1] = totalW - gap - halfW;
         }
         else
         {
@@ -1113,10 +1183,12 @@ internal sealed class ControllerSettingsDialog : Form
         LightbarColorMode activeLightMode = isPerController ? (ov?.LightbarMode ?? global.LightbarMode) : global.LightbarMode;
         uint activeLightRgb = (isPerController ? (ov?.LightbarColor ?? global.LightbarColor) : global.LightbarColor) & 0xFFFFFFu;
         bool activeLockGames = isPerController ? (ov?.LockLightbarInGames ?? global.LockLightbarInGames) : global.LockLightbarInGames;
+        PollingRateMode activePoll = isPerController ? (ov?.PollingRate ?? global.PollingRate) : global.PollingRate;
 
         for (int i = 0; i < vibButtons.Length; i++) vibButtons[i].IsSelected = i == (int)activeVib;
         for (int i = 0; i < trigButtons.Length; i++) trigButtons[i].IsSelected = i == (int)activeTrig;
         for (int i = 0; i < ledButtons.Length; i++) ledButtons[i].IsSelected = i == (int)activeLed;
+        for (int i = 0; i < pollButtons.Length; i++) pollButtons[i].IsSelected = i == (int)activePoll;
         bool spkOn = getSpeakerEnabled(selectedTarget) && activeSpkVol > 0;
         spkMuteBtn.IsSpeakerOn = spkOn;
         spkVolSlider.SetValueSilent(spkOn ? activeSpkVol : 0);
@@ -1167,6 +1239,7 @@ internal sealed class ControllerSettingsDialog : Form
             ApplyRowState(ledCard.Badge, ledCard.ResetBtn, ov?.Brightness.HasValue == true, AppStrings.BadgeCustom, AppStrings.BadgeUsingGlobal);
             ApplyRowState(spkVolBadge, spkVolResetBtn, ov?.SpeakerVolume.HasValue == true, AppStrings.BadgeCustom, AppStrings.BadgeUsingGlobal);
             ApplyRowState(lightbarBadge, lightbarResetBtn, hasLightOv, AppStrings.BadgeCustom, AppStrings.BadgeUsingGlobal);
+            ApplyRowState(pollCard.Badge, pollCard.ResetBtn, ov?.PollingRate.HasValue == true, AppStrings.BadgeCustom, AppStrings.BadgeUsingGlobal);
 
             infoLabel.Text = AppStrings.CtrlSettingsSubPer;
             resetPrimaryBtn.Text = AppStrings.BtnResetToGlobal;
@@ -1185,6 +1258,7 @@ internal sealed class ControllerSettingsDialog : Form
             ApplyRowState(ledCard.Badge, ledCard.ResetBtn, global.Brightness != IndicatorBrightnessLevel.Bright, AppStrings.BadgeModified, AppStrings.BadgePs5Default);
             ApplyRowState(spkVolBadge, spkVolResetBtn, global.SpeakerVolume != 100, AppStrings.BadgeModified, AppStrings.BadgePs5Default);
             ApplyRowState(lightbarBadge, lightbarResetBtn, lightModified, AppStrings.BadgeModified, AppStrings.BadgePs5Default);
+            ApplyRowState(pollCard.Badge, pollCard.ResetBtn, global.PollingRate != PollingRateMode.Unlocked, AppStrings.BadgeModified, AppStrings.BadgeDefault);
 
             infoLabel.Text = overrideCount > 0
                 ? AppStrings.CtrlSettingsSubGlobalCustom(overrideCount)

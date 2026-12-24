@@ -233,7 +233,8 @@ public sealed partial class BridgeHost
 				bridge.SeedGameLight(light);
 			}
 			bridge.SeedModOutput(host.modOutput);
-			bridge.GameUseStarted += host.OnGameUse;
+						bridge.MaxInputRateHz = host.maxInputRateHz;
+bridge.GameUseStarted += host.OnGameUse;
 			return bridge;
 		}
 

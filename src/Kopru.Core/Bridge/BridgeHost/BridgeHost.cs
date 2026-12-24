@@ -150,7 +150,24 @@ public sealed partial class BridgeHost : IAsyncDisposable, IGameBridge
 	}
 
 	// The profile every connection runs with (GameModeController sets it when the game or mode changes).
-	public BridgeProfile Profile => profile;
+		private volatile int maxInputRateHz;
+
+	public int MaxInputRateHz
+{
+get => maxInputRateHz;
+set
+{
+int clamped = value > 0 ? value : 0;
+maxInputRateHz = clamped;
+Connection? c = current;
+if (c != null)
+{
+c.Bridge.MaxInputRateHz = clamped;
+}
+}
+}
+
+public BridgeProfile Profile => profile;
 
 	// Applies the profile now and on every later connection; GameHapticsLevel and RumbleLevel follow it.
 	public void ApplyProfile(BridgeProfile value)
@@ -617,10 +634,11 @@ return true;
 		{
 			if (seconds >= 1)
 			{
-				inputRate = (inputs - c.RateInputs) / seconds;
+				long forwarded = c.Bridge.Inputs;
+				inputRate = (forwarded - c.RateInputs) / seconds;
 				hapticsRate = (haptics - c.RateHaptics) / seconds;
 				c.RateSince = now;
-				c.RateInputs = inputs;
+				c.RateInputs = forwarded;
 				c.RateHaptics = haptics;
 				latency = c.Latency.Snapshot();
 				Diagnostics.LinkCounts counts = c.Latency.TakeCounts();
