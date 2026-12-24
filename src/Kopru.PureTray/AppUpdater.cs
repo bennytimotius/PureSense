@@ -78,7 +78,10 @@ internal static class AppUpdater
     {
         if (!Version.TryParse(NormalizeVersion(latest), out var vLatest)) return false;
         if (!Version.TryParse(NormalizeVersion(current), out var vCur)) return false;
-        return vLatest > vCur;
+        if (vLatest != vCur) return vLatest > vCur;
+        bool latestIsPre = latest.Trim().TrimStart('v', 'V').Contains('-');
+        bool curIsPre = current.Trim().TrimStart('v', 'V').Contains('-');
+        return curIsPre && !latestIsPre;
     }
 
     private static string NormalizeVersion(string v)
