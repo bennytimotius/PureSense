@@ -49,12 +49,22 @@
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/puresense-tray-en-1291b.png" alt="PureSense Tray Menu (English)" width="420" /><br/>
+      <img src="docs/puresense-tray-en-136.png" alt="PureSense Tray Menu (English)" width="420" /><br/>
       <sub><strong>System Tray &amp; Per-Controller Menu</strong></sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/puresense-settings-en-1291b.png" alt="PureSense Controller Settings (English)" width="420" /><br/>
+      <img src="docs/puresense-settings-en-136.png" alt="PureSense Controller Settings (English)" width="420" /><br/>
       <sub><strong>PS5-Style Controller Settings</strong></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/puresense-tester-en-136.png" alt="PureSense Controller Tester (English)" width="420" /><br/>
+      <sub><strong>Built-in Controller Tester (2D/3D)</strong></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/puresense-whitelist-en-136.png" alt="PureSense Game Whitelist (English)" width="420" /><br/>
+      <sub><strong>Game Whitelist (Auto-Pause)</strong></sub>
     </td>
   </tr>
 </table>
@@ -107,7 +117,7 @@ PureSense runs silently in your Windows 11 system tray (~1.5 MB) and transparent
 
 ## Installation
 
-1. Download **PureSense-Setup-1.2.8.1.exe** from the [Releases](https://github.com/bennytimotius/PureSense/releases/latest) page.
+1. Download **PureSense-Setup-1.3.6.exe** from the [Releases](https://github.com/bennytimotius/PureSense/releases/latest) page.
 2. Run the installer. If **.NET 8 Desktop Runtime**, **usbip-win2**, or **HidHide** is missing, Setup automatically downloads and installs the latest official release via winget (with direct/GitHub Releases fallback) and prompts for a restart when needed.
 3. Turn on your DualSense over Bluetooth &mdash; PureSense bridges it automatically from the system tray.
 
@@ -158,12 +168,22 @@ HD Haptics asli, Adaptive Trigger bawaan game, Speaker stik, Jack Headphone 3.5m
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/puresense-tray-id-1291b.png" alt="PureSense Tray Menu (Bahasa Indonesia)" width="420" /><br/>
+      <img src="docs/puresense-tray-id-136.png" alt="PureSense Tray Menu (Bahasa Indonesia)" width="420" /><br/>
       <sub><strong>Menu System Tray &amp; Per-Controller</strong></sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/puresense-settings-id-1291b.png" alt="PureSense Pengaturan Controller (Bahasa Indonesia)" width="420" /><br/>
+      <img src="docs/puresense-settings-id-136.png" alt="PureSense Pengaturan Controller (Bahasa Indonesia)" width="420" /><br/>
       <sub><strong>Pengaturan Controller ala PS5</strong></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/puresense-tester-id-136.png" alt="PureSense Tes Controller (Bahasa Indonesia)" width="420" /><br/>
+      <sub><strong>Tes Controller Bawaan (2D/3D)</strong></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/puresense-whitelist-id-136.png" alt="PureSense Whitelist Game (Bahasa Indonesia)" width="420" /><br/>
+      <sub><strong>Whitelist Game (Auto-Pause)</strong></sub>
     </td>
   </tr>
 </table>
@@ -216,7 +236,7 @@ PureSense jalan di system tray Windows 11 (~1.5 MB) dan bikin Windows serta game
 
 ### Cara Install
 
-1. Download **PureSense-Setup-1.2.8.1.exe** dari halaman [Releases](https://github.com/bennytimotius/PureSense/releases/latest).
+1. Download **PureSense-Setup-1.3.6.exe** dari halaman [Releases](https://github.com/bennytimotius/PureSense/releases/latest).
 2. Jalankan installer. Kalau **.NET 8 Desktop Runtime**, **usbip-win2**, atau **HidHide** belum terpasang, installer otomatis download &amp; install versi resmi terbaru lewat winget (dengan fallback langsung/GitHub Releases) dan minta restart kalau perlu.
 3. Nyalakan DualSense lewat Bluetooth &mdash; PureSense langsung aktif otomatis dari system tray.
 
