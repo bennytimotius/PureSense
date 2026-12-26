@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 
 namespace PureSense;
 
-internal sealed record DetectedGame(string Key, string DisplayName, string ExeName, int ProcessId);
+internal sealed record DetectedGame(string Key, string DisplayName, string ExeName, int ProcessId, string? FullPath = null);
 
 internal sealed class ActiveGameDetector
 {
@@ -29,7 +29,7 @@ internal sealed class ActiveGameDetector
         "steam", "steamwebhelper", "epicgameslauncher", "epicwebhelper", "eadesktop", "eabackgroundservice",
         "upc", "ubisoftconnect", "battle.net", "galaxyclient", "playnite.desktopapp", "playnite.fullscreenapp",
         "riotclientux", "riotclientservices", "xboxpcapp", "nvidia app", "nvcontainer", "geforceexperience",
-        "radeonsoftware", "amdrsserv", "rtss", "msiafterburner", "hidhideclient"
+        "radeonsoftware", "amdrsserv", "rtss", "msiafterburner", "hidhideclient", "nvidia overlay", "copilotapp", "copilot", "widgets", "widgetservice", "phoneexperiencehost", "gamebar", "gamebarftserver"
     };
 
     private static readonly string[] GamePathHints =
@@ -62,6 +62,60 @@ internal sealed class ActiveGameDetector
         string stem = key.StartsWith("game:", StringComparison.OrdinalIgnoreCase) ? key.Substring(5) : key;
         if (stem.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) stem = stem.Substring(0, stem.Length - 4);
         return PrettifyStem(stem);
+    }
+
+    public static string ResolveDisplayNameFromPath(string fullPath) =>
+        ResolveDisplayName(fullPath, Path.GetFileNameWithoutExtension(fullPath));
+
+    public static string? FindRunningExe(IEnumerable<string> exeNames)
+    {
+        foreach (string exe in exeNames)
+        {
+            if (string.IsNullOrWhiteSpace(exe)) continue;
+            string stem = Path.GetFileNameWithoutExtension(exe);
+            if (string.IsNullOrWhiteSpace(stem)) continue;
+            try
+            {
+                Process[] procs = Process.GetProcessesByName(stem);
+                bool any = procs.Length > 0;
+                foreach (Process pr in procs) pr.Dispose();
+                if (any) return exe;
+            }
+            catch { }
+        }
+        return null;
+    }
+
+    public static List<(string ExeName, string DisplayName, string FullPath)> ScanRunningGames()
+    {
+        var games = new List<(string ExeName, string DisplayName, string FullPath)>();
+        var other = new List<(string ExeName, string DisplayName, string FullPath)>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        int selfPid = Environment.ProcessId;
+        foreach (Process p in Process.GetProcesses())
+        {
+            try
+            {
+                if (p.Id == selfPid || p.MainWindowHandle == IntPtr.Zero) continue;
+                string? fullPath = GetProcessPath(p.Id);
+                if (string.IsNullOrWhiteSpace(fullPath)) continue;
+                string exeName = Path.GetFileName(fullPath);
+                string stem = Path.GetFileNameWithoutExtension(fullPath);
+                if (string.IsNullOrWhiteSpace(stem) || IgnoredExes.Contains(stem)) continue;
+                string lp = fullPath.ToLowerInvariant();
+                if (lp.Contains("\\windows\\") || lp.Contains("\\windowsapps\\microsoft.") || lp.Contains("\\appdata\\local\\programs\\")) continue;
+                if (!seen.Add(exeName)) continue;
+                string disp = ResolveDisplayName(fullPath, stem);
+                bool isGameDir = false;
+                foreach (string h in GamePathHints) { if (lp.Contains(h)) { isGameDir = true; break; } }
+                if (isGameDir || CoversMonitor(p.MainWindowHandle)) games.Add((exeName, disp, fullPath));
+                else other.Add((exeName, disp, fullPath));
+            }
+            catch { }
+            finally { try { p.Dispose(); } catch { } }
+        }
+        games.AddRange(other);
+        return games;
     }
 
     private static DetectedGame? DetectForegroundGame(IEnumerable<string>? savedGameKeys)
@@ -100,7 +154,7 @@ internal sealed class ActiveGameDetector
             && CoversMonitor(hwnd);
 
         if (!isSaved && !inGameDir && !isFullscreenLike) return null;
-        return new DetectedGame(key, ResolveDisplayName(fullPath, stem), exeName, (int)pid);
+        return new DetectedGame(key, ResolveDisplayName(fullPath, stem), exeName, (int)pid, fullPath);
     }
 
     private static string ResolveDisplayName(string fullPath, string stem)

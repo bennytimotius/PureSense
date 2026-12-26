@@ -138,6 +138,28 @@ internal static class AppStrings
     public static string CtrlSettingsSubGame => T(
         "Auto-applied while this game is running. Changes apply live.",
         "Otomatis aktif saat game ini berjalan. Perubahan langsung aktif.");
+    public static string GameWhitelistMenu => T("Game Whitelist...", "Whitelist Game...");
+    public static string GameWhitelistMenuCount(int n) => T($"Game Whitelist ({n})...", $"Whitelist Game ({n})...");
+    public static string WhitelistTitle => T("Game Whitelist", "Whitelist Game");
+    public static string WhitelistBadge => T("AUTO-PAUSE", "AUTO-PAUSE");
+    public static string WhitelistSub => T(
+        "PureSense automatically pauses (frees controllers) while any whitelisted game is running, and resumes when it closes.",
+        "PureSense otomatis Pause (bebaskan controller) saat game di whitelist berjalan, dan otomatis lanjut saat ditutup.");
+    public static string WhitelistActiveHeader(int n) => T($"Whitelisted Games ({n})", $"Game di Whitelist ({n})");
+    public static string WhitelistEmpty => T(
+        "No whitelisted games yet. Pick a recent/detected game below or browse for an .exe.",
+        "Belum ada game di whitelist. Pilih game terbaru/terdeteksi di bawah atau pilih file .exe.");
+    public static string WhitelistRecentHeader => T("Recent & Detected Games", "Game Terbaru & Terdeteksi");
+    public static string WhitelistNoRecent => T(
+        "No recent or running games detected yet. Use Browse .exe to add manually.",
+        "Belum ada game terbaru atau berjalan. Gunakan Pilih .exe untuk tambah manual.");
+    public static string WhitelistRunning => T("Running", "Berjalan");
+    public static string WhitelistPausedNow => T("Running \u00B7 Paused", "Berjalan \u00B7 Pause");
+    public static string WhitelistBtnAdd => T("+ Whitelist", "+ Whitelist");
+    public static string WhitelistBtnRemove => T("Remove", "Hapus");
+    public static string WhitelistBtnBrowse => T("Browse .exe...", "Pilih .exe...");
+    public static string WhitelistBtnRefresh => T("Refresh", "Refresh");
+    public static string HeaderPausedForGame(string name) => T($"Paused ({name})", $"Pause ({name})");
     public static string CtrlSettingsSubGlobal => T(
         "Default intensity and LED brightness for all controllers. Changes apply live.",
         "Default intensitas & LED semua controller. Perubahan langsung aktif.");

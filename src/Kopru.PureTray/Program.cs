@@ -40,13 +40,18 @@ internal sealed record PureSettings(
     public Dictionary<string, ControllerFeedbackOverride>? ControllerFeedbackOverrides { get; init; }
     public Dictionary<string, ControllerFeedbackOverride>? GameFeedbackOverrides { get; init; }
     public Dictionary<string, string>? GameDisplayNames { get; init; }
+    public Dictionary<string, string>? WhitelistedGames { get; init; }
+    public List<RecentGameEntry>? RecentGames { get; init; }
+    public Dictionary<string, string>? GameExePaths { get; init; }
     public string Language { get; init; } = "en";
     public bool LowBatteryAlerts { get; init; } = true;
 }
 
+internal sealed record RecentGameEntry(string ExeName, string DisplayName);
+
 internal static class Program
 {
-    internal const string AppVersion = "1.3.5-pre2";
+    internal const string AppVersion = "1.3.5";
 
     [STAThread]
     private static void Main()
@@ -153,6 +158,16 @@ internal sealed class PureTrayContext : ApplicationContext
     private DetectedGame? activeGame;
     private int gamePollTick;
     private ControllerTesterDialog? activeTesterDialog;
+    private readonly ToolStripMenuItem gameWhitelistItem;
+    private readonly Dictionary<string, string> whitelistedGames;
+    private readonly List<RecentGameEntry> recentGames;
+    private readonly Dictionary<string, string> gameExePaths;
+    private GameWhitelistDialog? activeWhitelistDialog;
+    private volatile bool manualPaused;
+    private volatile string? autoPausedForExe;
+    private volatile string? autoPausedForName;
+    private volatile string? suppressedWhitelistExe;
+    private volatile bool whitelistTransitioning;
     private System.Threading.CancellationTokenSource? volumePreviewCts;
     private volatile bool micMuted = LoadSavedMicMuted();
     private volatile bool paused;
@@ -188,6 +203,11 @@ internal sealed class PureTrayContext : ApplicationContext
         gameDisplayNames = new Dictionary<string, string>(
             settings.GameDisplayNames ?? new Dictionary<string, string>(),
             StringComparer.OrdinalIgnoreCase);
+        whitelistedGames = new Dictionary<string, string>(
+            settings.WhitelistedGames ?? new Dictionary<string, string>(),
+            StringComparer.OrdinalIgnoreCase);
+        recentGames = settings.RecentGames != null ? new List<RecentGameEntry>(settings.RecentGames) : new List<RecentGameEntry>();
+        gameExePaths = new Dictionary<string, string>(settings.GameExePaths ?? new Dictionary<string, string>(), StringComparer.OrdinalIgnoreCase);
 
         ControllerBridge.NativeHardwareRumble = true;
 
@@ -348,6 +368,8 @@ internal sealed class PureTrayContext : ApplicationContext
         controllerSettingsItem.Tag = "controller_settings";
         controllerTesterItem = MakeItem(AppStrings.ControllerTesterMenu, (_, _) => OpenControllerTesterDialog());
         controllerTesterItem.Tag = "controller_tester";
+        gameWhitelistItem = MakeItem(AppStrings.GameWhitelistMenu, (_, _) => OpenGameWhitelistDialog());
+        gameWhitelistItem.Tag = "game_whitelist";
         languageItem = MakeItem(AppStrings.LanguageMenu, null);
         languageItem.Tag = "language";
         if (languageItem.DropDown is ToolStripDropDownMenu langDrop)
@@ -394,6 +416,7 @@ internal sealed class PureTrayContext : ApplicationContext
         menu.Items.Add(autoPowerOffItem);
         menu.Items.Add(controllerSettingsItem);
         menu.Items.Add(controllerTesterItem);
+        menu.Items.Add(gameWhitelistItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(startupItem);
         menu.Items.Add(languageItem);
@@ -615,14 +638,133 @@ internal sealed class PureTrayContext : ApplicationContext
     private void PollActiveGame()
     {
         DetectedGame? next = activeGameDetector.Poll(gameFeedbackOverrides.Keys);
-        if (string.Equals(activeGame?.Key, next?.Key, StringComparison.OrdinalIgnoreCase)) { activeGame = next; return; }
-        string? prevKey = activeGame?.Key;
-        activeGame = next;
-        if (next != null) { gameDisplayNames[next.Key] = next.DisplayName; WriteLog($"active game detected: {next.DisplayName} ({next.ExeName})"); }
-        else if (!string.IsNullOrEmpty(prevKey)) WriteLog($"active game closed: {prevKey}");
-        ApplyFeedbackToAllHosts();
-        activeSettingsDialog?.RefreshExternalState();
-        uiDirty = true;
+        if (!string.Equals(activeGame?.Key, next?.Key, StringComparison.OrdinalIgnoreCase))
+        {
+            string? prevKey = activeGame?.Key;
+            activeGame = next;
+            if (next != null)
+            {
+                gameDisplayNames[next.Key] = next.DisplayName;
+                if (!string.IsNullOrWhiteSpace(next.FullPath)) gameExePaths[next.ExeName.ToLowerInvariant()] = next.FullPath!;
+                RecordRecentGame(next.ExeName, next.DisplayName);
+                WriteLog($"active game detected: {next.DisplayName} ({next.ExeName})");
+            }
+            else if (!string.IsNullOrEmpty(prevKey)) WriteLog($"active game closed: {prevKey}");
+            ApplyFeedbackToAllHosts();
+            activeSettingsDialog?.RefreshExternalState();
+            activeWhitelistDialog?.RefreshList();
+            uiDirty = true;
+        }
+        else { activeGame = next; }
+        CheckGameWhitelist();
+    }
+
+    private void RecordRecentGame(string exeName, string displayName)
+    {
+        if (string.IsNullOrWhiteSpace(exeName)) return;
+        recentGames.RemoveAll(r => string.Equals(r.ExeName, exeName, StringComparison.OrdinalIgnoreCase));
+        recentGames.Insert(0, new RecentGameEntry(exeName, string.IsNullOrWhiteSpace(displayName) ? ActiveGameDetector.FormatKeyFallback(exeName) : displayName));
+        if (recentGames.Count > 12) recentGames.RemoveRange(12, recentGames.Count - 12);
+        PersistSettings();
+    }
+
+    private void CheckGameWhitelist()
+    {
+        if (exiting || resettingUsb || whitelistTransitioning) return;
+        if (whitelistedGames.Count == 0 && autoPausedForExe == null) return;
+        string? runningExe = whitelistedGames.Count > 0 ? ActiveGameDetector.FindRunningExe(whitelistedGames.Keys) : null;
+        if (runningExe == null)
+        {
+            suppressedWhitelistExe = null;
+            if (autoPausedForExe != null)
+            {
+                string ended = autoPausedForName ?? autoPausedForExe;
+                autoPausedForExe = null; autoPausedForName = null;
+                activeWhitelistDialog?.RefreshList();
+                if (!manualPaused && paused) _ = SetWhitelistAutoPauseAsync(false, ended);
+                else uiDirty = true;
+            }
+            return;
+        }
+        if (string.Equals(suppressedWhitelistExe, runningExe, StringComparison.OrdinalIgnoreCase)) return;
+        if (!string.Equals(autoPausedForExe, runningExe, StringComparison.OrdinalIgnoreCase) || (!paused && !manualPaused))
+        {
+            string disp = whitelistedGames.TryGetValue(runningExe, out string? dn) && !string.IsNullOrWhiteSpace(dn) ? dn : ActiveGameDetector.FormatKeyFallback(runningExe);
+            autoPausedForExe = runningExe; autoPausedForName = disp;
+            activeWhitelistDialog?.RefreshList();
+            if (!paused) _ = SetWhitelistAutoPauseAsync(true, disp);
+            else uiDirty = true;
+        }
+    }
+
+    private async Task SetWhitelistAutoPauseAsync(bool shouldPause, string gameName)
+    {
+        if (exiting || resettingUsb) return;
+        whitelistTransitioning = true;
+        await opGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (exiting || resettingUsb) return;
+            if (shouldPause && !paused) { WriteLog($"whitelist auto-pause: {gameName}"); await StopBridgeCoreAsync($"whitelisted game: {gameName}").ConfigureAwait(false); }
+            else if (!shouldPause && paused && !manualPaused) { WriteLog($"whitelist auto-resume: {gameName} closed"); await StartBridgeCoreAsync().ConfigureAwait(false); ApplyAudioToAllHosts(); ApplyFeedbackToAllHosts(); }
+        }
+        catch (Exception e) { WriteLog($"whitelist pause/resume error: {e.Message}"); }
+        finally
+        {
+            whitelistTransitioning = false; uiDirty = true; opGate.Release();
+            try { ui.BeginInvoke(() => activeWhitelistDialog?.RefreshList()); } catch { }
+        }
+    }
+
+    private void OpenGameWhitelistDialog()
+    {
+        if (exiting) return;
+        if (activeWhitelistDialog is { IsDisposed: false } existing) { existing.Activate(); return; }
+        PollActiveGame();
+        var dlg = new GameWhitelistDialog(
+            getWhitelisted: () => new Dictionary<string, string>(whitelistedGames, StringComparer.OrdinalIgnoreCase),
+            getRunningWhitelistExe: () => autoPausedForExe ?? ActiveGameDetector.FindRunningExe(whitelistedGames.Keys),
+            getRecentAndDetected: () =>
+            {
+                var res = new List<(string ExeName, string DisplayName, bool IsRunning, string? FullPath)>();
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                if (activeGame != null && seen.Add(activeGame.ExeName)) res.Add((activeGame.ExeName, activeGame.DisplayName, true, activeGame.FullPath));
+                foreach (var g in ActiveGameDetector.ScanRunningGames())
+                {
+                    if (!string.IsNullOrWhiteSpace(g.FullPath)) gameExePaths[g.ExeName.ToLowerInvariant()] = g.FullPath;
+                    if (seen.Add(g.ExeName)) res.Add((g.ExeName, g.DisplayName, true, g.FullPath));
+                }
+                foreach (var r in recentGames) { if (seen.Add(r.ExeName)) res.Add((r.ExeName, r.DisplayName, false, gameExePaths.TryGetValue(r.ExeName, out var fp) ? fp : null)); }
+                foreach (var kv in gameDisplayNames)
+                {
+                    string exe = kv.Key.StartsWith("game:", StringComparison.OrdinalIgnoreCase) ? kv.Key.Substring(5) : kv.Key;
+                    if (seen.Add(exe)) res.Add((exe, kv.Value, false, gameExePaths.TryGetValue(exe, out var fp) ? fp : null));
+                }
+                return res;
+            },
+            getExePath: exe => gameExePaths.TryGetValue(exe, out var fp) ? fp : null,
+            onAdd: (exe, name, fullPath) =>
+            {
+                if (string.IsNullOrWhiteSpace(exe)) return;
+                string key = Path.GetFileName(exe).ToLowerInvariant();
+                whitelistedGames[key] = string.IsNullOrWhiteSpace(name) ? ActiveGameDetector.FormatKeyFallback(key) : name.Trim();
+                if (!string.IsNullOrWhiteSpace(fullPath)) gameExePaths[key] = fullPath!;
+                if (string.Equals(suppressedWhitelistExe, key, StringComparison.OrdinalIgnoreCase)) suppressedWhitelistExe = null;
+                PersistSettings(); UpdateWhitelistMenuLabel(); WriteLog($"game whitelist added: {whitelistedGames[key]} ({key})"); CheckGameWhitelist(); uiDirty = true;
+            },
+            onRemove: exe =>
+            {
+                if (whitelistedGames.Remove(exe)) { PersistSettings(); UpdateWhitelistMenuLabel(); WriteLog($"game whitelist removed: {exe}"); CheckGameWhitelist(); uiDirty = true; }
+            });
+        activeWhitelistDialog = dlg;
+        dlg.FormClosed += (_, _) => { if (ReferenceEquals(activeWhitelistDialog, dlg)) activeWhitelistDialog = null; dlg.Dispose(); };
+        dlg.Show(); dlg.Activate();
+    }
+
+    private void UpdateWhitelistMenuLabel()
+    {
+        if (gameWhitelistItem == null) return;
+        gameWhitelistItem.Text = whitelistedGames.Count > 0 ? AppStrings.GameWhitelistMenuCount(whitelistedGames.Count) : AppStrings.GameWhitelistMenu;
     }
 
     private EffectiveFeedback GetEffectiveFeedback(string? hwId)
@@ -787,7 +929,10 @@ internal sealed class PureTrayContext : ApplicationContext
             ControllerMicMuted = new Dictionary<string, bool>(micMutedByHwId, StringComparer.OrdinalIgnoreCase),
             ControllerFeedbackOverrides = new Dictionary<string, ControllerFeedbackOverride>(feedbackOverrides, StringComparer.OrdinalIgnoreCase),
             GameFeedbackOverrides = new Dictionary<string, ControllerFeedbackOverride>(gameFeedbackOverrides, StringComparer.OrdinalIgnoreCase),
-            GameDisplayNames = new Dictionary<string, string>(gameDisplayNames, StringComparer.OrdinalIgnoreCase)
+            GameDisplayNames = new Dictionary<string, string>(gameDisplayNames, StringComparer.OrdinalIgnoreCase),
+            WhitelistedGames = new Dictionary<string, string>(whitelistedGames, StringComparer.OrdinalIgnoreCase),
+            RecentGames = new List<RecentGameEntry>(recentGames),
+            GameExePaths = new Dictionary<string, string>(gameExePaths, StringComparer.OrdinalIgnoreCase)
         };
         SaveSettings(settings);
     }
@@ -1169,12 +1314,16 @@ internal sealed class PureTrayContext : ApplicationContext
             if (resettingUsb || exiting) return;
             if (paused)
             {
+                manualPaused = false;
+                if (autoPausedForExe != null) { suppressedWhitelistExe = autoPausedForExe; autoPausedForExe = null; autoPausedForName = null; }
                 WriteLog("resuming bridge");
                 await StartBridgeCoreAsync().ConfigureAwait(false);
                 ApplyAudioToAllHosts();
+                ApplyFeedbackToAllHosts();
             }
             else
             {
+                manualPaused = true;
                 WriteLog("pausing bridge");
                 await StopBridgeCoreAsync("paused from tray").ConfigureAwait(false);
             }
@@ -1326,6 +1475,7 @@ internal sealed class PureTrayContext : ApplicationContext
         if (lowBatteryItem != null) lowBatteryItem.Text = AppStrings.LowBatteryAlertsMenu;
         if (controllerSettingsItem != null) controllerSettingsItem.Text = AppStrings.ControllerSettingsMenu;
         if (controllerTesterItem != null) controllerTesterItem.Text = AppStrings.ControllerTesterMenu;
+        UpdateWhitelistMenuLabel();
         if (startupItem != null) startupItem.Text = AppStrings.StartWithWindows;
         if (resetUsbItem != null) resetUsbItem.Text = AppStrings.ResetVirtualUsb;
         if (logsItem != null) logsItem.Text = AppStrings.OpenLogFolder;
@@ -2234,10 +2384,11 @@ internal sealed class PureTrayContext : ApplicationContext
         }
         else if (paused)
         {
-            headerItem.Text = $"{ver} - {AppStrings.HeaderPaused}";
+            string pLabel = !string.IsNullOrEmpty(autoPausedForName) ? AppStrings.HeaderPausedForGame(autoPausedForName!) : AppStrings.HeaderPaused;
+            headerItem.Text = $"{ver} - {pLabel}";
             pauseItem.Text = AppStrings.ResumeAll;
             trayIcon.Icon = iconPaused;
-            trayIcon.Text = TruncateTooltip($"{ver} - {AppStrings.TooltipPaused}");
+            trayIcon.Text = TruncateTooltip($"{ver} - {pLabel}");
         }
         else if (runningCount > 0)
         {
@@ -2920,6 +3071,7 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
         bool isAutoPowerOff = tag == "autopower_off";
         bool isCtrlSettings = tag == "controller_settings";
         bool isCtrlTester = tag == "controller_tester";
+        bool isGameWhitelist = tag == "game_whitelist";
         bool isIdentify = tag == "identify";
         bool isDanger = isPowerOff || tag == "danger" || string.Equals(e.Item.Text, "Exit", StringComparison.OrdinalIgnoreCase);
 
@@ -2947,6 +3099,8 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
                                 ? Color.FromArgb(60, 46, 20)
                                 : isCtrlTester
                                     ? Color.FromArgb(16, 48, 66)
+                                : isGameWhitelist
+                                    ? Color.FromArgb(46, 32, 74)
                                 : Color.FromArgb(26, 39, 64);
                 var penColor = isKofi
                     ? Color.FromArgb(168, 114, 72) : isTako ? Color.FromArgb(200, 90, 142) : isUpdateReady ? Color.FromArgb(72, 186, 240)
@@ -2958,6 +3112,8 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
                                 ? Color.FromArgb(176, 138, 62)
                                 : isCtrlTester
                                     ? Color.FromArgb(64, 188, 232)
+                                : isGameWhitelist
+                                    ? Color.FromArgb(156, 118, 236)
                                 : Color.FromArgb(56, 94, 142);
                 using (var kFill = new SolidBrush(fillColor))
                     e.Graphics.FillPath(kFill, kPath);
@@ -3084,6 +3240,17 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
             e.Graphics.SmoothingMode = kPrev;
         }
         // puresense-ctrltester-icon
+        else if (isGameWhitelist)
+        {
+            var kPrev = e.Graphics.SmoothingMode; e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            float cx = GetIconColumnCenterX(e, s, kLeft); float cy = e.Item.Height / 2f;
+            PointF[] Shield(float ox, float oy) => new[] { new PointF(cx+ox,cy+oy-6f*s), new PointF(cx+ox+5.1f*s,cy+oy-3.6f*s), new PointF(cx+ox+4.4f*s,cy+oy+1.8f*s), new PointF(cx+ox,cy+oy+5.9f*s), new PointF(cx+ox-4.4f*s,cy+oy+1.8f*s), new PointF(cx+ox-5.1f*s,cy+oy-3.6f*s) };
+            using (var shB = new SolidBrush(Color.FromArgb(125, 8, 4, 20))) e.Graphics.FillPolygon(shB, Shield(0.4f * s, 1.1f * s));
+            using (var gB = new LinearGradientBrush(new RectangleF(cx - 6f * s, cy - 6.5f * s, 12f * s, 13f * s), e.Item.Selected ? Color.FromArgb(228, 204, 255) : Color.FromArgb(196, 162, 255), Color.FromArgb(118, 72, 214), LinearGradientMode.Vertical)) e.Graphics.FillPolygon(gB, Shield(0f, 0f));
+            using (var rim = new Pen(Color.FromArgb(170, 240, 226, 255), Math.Max(0.8f, 0.9f * s))) e.Graphics.DrawPolygon(rim, Shield(0f, 0f));
+            using (var bar = new SolidBrush(Color.FromArgb(245, 240, 255))) { e.Graphics.FillRectangle(bar, cx - 2.1f * s, cy - 2.2f * s, 1.4f * s, 4.4f * s); e.Graphics.FillRectangle(bar, cx + 0.7f * s, cy - 2.2f * s, 1.4f * s, 4.4f * s); }
+            e.Graphics.SmoothingMode = kPrev;
+        }
         else if (isCtrlTester)
         {
             var kPrev = e.Graphics.SmoothingMode;
@@ -3387,6 +3554,12 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
             e.TextColor = e.Item.Selected
                 ? Color.FromArgb(175, 242, 255)
                 : Color.FromArgb(100, 220, 255);
+            base.OnRenderItemText(e);
+            return;
+        }
+        if (e.Item.Tag as string == "game_whitelist")
+        {
+            e.TextColor = e.Item.Selected ? Color.FromArgb(232, 212, 255) : Color.FromArgb(198, 168, 255);
             base.OnRenderItemText(e);
             return;
         }
