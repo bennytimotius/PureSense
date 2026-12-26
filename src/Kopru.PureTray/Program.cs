@@ -51,7 +51,7 @@ internal sealed record RecentGameEntry(string ExeName, string DisplayName);
 
 internal static class Program
 {
-    internal const string AppVersion = "1.3.5";
+    internal const string AppVersion = "1.3.6";
 
     [STAThread]
     private static void Main()

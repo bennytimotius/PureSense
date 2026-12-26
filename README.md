@@ -34,7 +34,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/bennytimotius/PureSense/releases/latest">Download Installer (v1.3.5)</a> &bull;
+  <a href="https://github.com/bennytimotius/PureSense/releases/latest">Download Installer (v1.3.6)</a> &bull;
   <a href="#preview">Preview</a> &bull;
   <a href="#why-puresense">Why PureSense?</a> &bull;
   <a href="#features">Features</a> &bull;
@@ -141,7 +141,7 @@ PureSense is free and open-source (GPL-3.0) and will stay that way. If it made w
 ## Bahasa Indonesia
 
 <p>
-  <a href="https://github.com/bennytimotius/PureSense/releases/latest">Download Installer (v1.3.5)</a> &bull;
+  <a href="https://github.com/bennytimotius/PureSense/releases/latest">Download Installer (v1.3.6)</a> &bull;
   <a href="#preview-bahasa-indonesia">Preview</a> &bull;
   <a href="#kenapa-puresense">Kenapa PureSense?</a> &bull;
   <a href="#fitur-utama">Fitur Utama</a> &bull;
